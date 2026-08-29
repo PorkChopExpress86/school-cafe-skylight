@@ -16,7 +16,7 @@ export function RefreshHistory({ attempts }: RefreshHistoryProps) {
       ) : (
         <div className="divide-y divide-slate-800/60 max-h-80 overflow-y-auto">
           {attempts.map((attempt, index) => (
-            <div key={index} className="px-5 py-2.5 flex items-center justify-between text-xs hover:bg-slate-800/40 transition-colors">
+            <div key={index} className="px-4 py-2.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs hover:bg-slate-800/40 transition-colors">
               <div className="flex items-center gap-3">
                 {attempt.succeeded ? (
                   <>

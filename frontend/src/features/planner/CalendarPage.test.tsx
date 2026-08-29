@@ -298,4 +298,26 @@ describe("Month Planner Readback calendar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }))
     expect(screen.queryByRole("status")).toBeNull()
   })
+
+  it("supports switching to a mobile vertical agenda list view", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(MONTH_RESPONSE), { headers: { "Content-Type": "application/json" } })),
+    )
+
+    renderCalendarPage()
+
+    await screen.findByText("August 2026")
+    expect(screen.getByTestId("calendar-grid")).toBeTruthy()
+
+    // Switch to Agenda view
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }))
+    expect(await screen.findByTestId("calendar-agenda")).toBeTruthy()
+    expect(screen.queryByTestId("calendar-grid")).toBeNull()
+
+    // Switch back to Grid view
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }))
+    expect(await screen.findByTestId("calendar-grid")).toBeTruthy()
+    expect(screen.queryByTestId("calendar-agenda")).toBeNull()
+  })
 })
