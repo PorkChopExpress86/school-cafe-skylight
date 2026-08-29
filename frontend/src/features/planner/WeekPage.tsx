@@ -191,6 +191,27 @@ export default function WeekPage() {
           </div>
         </footer>
       </main>
+
+      {interaction.toast && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 max-w-sm p-4 bg-red-950/95 text-red-200 border border-red-800 rounded-xl shadow-2xl backdrop-blur flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="text-base">⚠️</span>
+            <span className="text-xs font-medium text-red-100">{interaction.toast.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={interaction.dismissToast}
+            className="text-red-400 hover:text-red-100 text-xs font-bold px-2 py-1 rounded hover:bg-red-900/60 transition-colors"
+            aria-label="Dismiss notification"
+          >
+            ✕
+          </button>
+        </aside>
+      )}
     </div>
   )
 }
