@@ -14,6 +14,7 @@ services:
       DATABASE_PATH: /data/app.db
     ports:
       - "127.0.0.1:8000:8000"
+      - "100.106.84.1:8000:8000"
     volumes:
       - type: bind
         source: ./data
