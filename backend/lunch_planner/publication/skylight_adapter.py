@@ -109,12 +109,14 @@ def _extract_notes(sitting: Any) -> str:
     Returns:
         The extracted notes string, or an empty string if not present.
     """
+    if hasattr(sitting, "note") and sitting.note is not None:
+        return str(sitting.note)
     if hasattr(sitting, "notes") and sitting.notes is not None:
         return str(sitting.notes)
     if hasattr(sitting, "attr"):
-        return str(sitting.attr("notes") or "")
+        return str(sitting.attr("note") or sitting.attr("notes") or "")
     if hasattr(sitting, "attributes") and isinstance(sitting.attributes, dict):
-        return str(sitting.attributes.get("notes") or "")
+        return str(sitting.attributes.get("note") or sitting.attributes.get("notes") or "")
     return ""
 
 
@@ -215,7 +217,7 @@ class PyskylightAdapter:
         recipe_id: str,
         notes: str = "",
     ) -> SkylightSitting:
-        extra = {"notes": notes} if notes else None
+        extra = {"note": notes, "notes": notes} if notes else None
         sitting = self._client.create_sitting(
             self._frame_id,
             date=menu_date,
@@ -225,7 +227,7 @@ class PyskylightAdapter:
         )
         return SkylightSitting(
             id=str(sitting.id),
-            meal_recipe_id=str(sitting.meal_recipe_id or ""),
+            meal_recipe_id=str(getattr(sitting, "meal_recipe_id", None) or recipe_id),
             notes=_extract_notes(sitting) or notes,
         )
 
@@ -247,19 +249,29 @@ class PyskylightAdapter:
         Returns:
             The updated SkylightSitting object.
         """
-        fields: dict[str, Any] = {"meal_recipe_id": recipe_id}
-        if notes:
-            fields["notes"] = notes
-        sitting = self._client.update_sitting(
-            self._frame_id,
-            sitting_id,
-            **fields,
-        )
-        return SkylightSitting(
-            id=str(sitting.id),
-            meal_recipe_id=str(getattr(sitting, "meal_recipe_id", recipe_id) or recipe_id),
-            notes=_extract_notes(sitting) or notes,
-        )
+        try:
+            fields: dict[str, Any] = {"meal_recipe_id": recipe_id}
+            if notes:
+                fields["note"] = notes
+                fields["notes"] = notes
+            sitting = self._client.update_sitting(
+                self._frame_id,
+                sitting_id,
+                **fields,
+            )
+            return SkylightSitting(
+                id=str(sitting.id),
+                meal_recipe_id=str(getattr(sitting, "meal_recipe_id", recipe_id) or recipe_id),
+                notes=_extract_notes(sitting) or notes,
+            )
+        except Exception:
+            # Skylight PATCH meals/sittings/{id} returns 404; delete instance and re-create
+            try:
+                self.delete_sitting(sitting_id, menu_date)
+            except Exception:  # noqa: BLE001
+                pass
+            category_id = self.resolve_breakfast_category_id() or ""
+            return self.create_sitting(menu_date, category_id, recipe_id, notes)
 
     def close(self) -> None:
         self._client.close()
