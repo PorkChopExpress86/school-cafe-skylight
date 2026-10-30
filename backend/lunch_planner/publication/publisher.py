@@ -30,15 +30,33 @@ class SkylightAdapter(Protocol):
 
     def resolve_lunch_category_id(self) -> str | None: ...
 
+    def resolve_breakfast_category_id(self) -> str | None: ...
+
     def list_recipes(self) -> list[SkylightRecipe]: ...
 
     def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]: ...
 
+    def list_breakfast_sittings(self, menu_date: str, breakfast_id: str) -> list[SkylightSitting]: ...
+
     def delete_sitting(self, sitting_id: str, menu_date: str) -> None: ...
 
-    def create_recipe(self, summary: str, description: str, lunch_id: str) -> SkylightRecipe: ...
+    def create_recipe(self, summary: str, description: str, category_id: str) -> SkylightRecipe: ...
 
-    def create_sitting(self, menu_date: str, lunch_id: str, recipe_id: str) -> SkylightSitting: ...
+    def create_sitting(
+        self,
+        menu_date: str,
+        category_id: str,
+        recipe_id: str,
+        notes: str = "",
+    ) -> SkylightSitting: ...
+
+    def update_sitting(
+        self,
+        sitting_id: str,
+        menu_date: str,
+        recipe_id: str,
+        notes: str = "",
+    ) -> SkylightSitting: ...
 
     def close(self) -> None: ...
 
@@ -138,6 +156,12 @@ class MealPlanPublisher:
                                 for menu_date, rows in snapshots.items()
                             }
                         )
+                        try:
+                            from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
+
+                            BreakfastPublisher(self._db_path).publish(claimed_dates, adapter=adapter)
+                        except Exception:  # noqa: BLE001
+                            pass
             finally:
                 adapter.close()
             return PublicationResult([outcomes_by_date[value.isoformat()] for value in requested_dates])
