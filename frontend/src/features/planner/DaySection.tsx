@@ -47,6 +47,15 @@ export default function DaySection({
         />
       </div>
 
+      {day.breakfast && (
+        <div className="px-5 py-2 bg-amber-950/30 border-b border-amber-800/30 flex items-center gap-2 text-xs text-amber-200">
+          <span className="font-bold uppercase tracking-wider text-[10px] px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-300 border border-amber-700/50">
+            Breakfast Special
+          </span>
+          <span className="font-medium text-slate-200">{day.breakfast}</span>
+        </div>
+      )}
+
       {day.entrees.length === 0 ? (
         <div className="px-4 py-5 sm:px-5 text-slate-500 italic text-sm text-center">No entrees posted for this date.</div>
       ) : (

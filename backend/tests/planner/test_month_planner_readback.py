@@ -84,3 +84,42 @@ def test_month_readback_qualifies_dates_from_the_local_menu_catalog_only(
     assert data["availability"]["2026-08-15"] == "non_school"
     assert data["selections"]["2026-08-13"][str(kid_ids["Parker"])]["selection"] == "Cheese Pizza"
     assert data["menu_catalog_freshness"] == "2026-08-10T03:00:00"
+
+
+def test_month_readback_includes_breakfast_specials_from_local_catalog(app_module, client, monkeypatch):
+    monkeypatch.setattr(planner_readback, "_school_today", lambda: date(2026, 8, 12))
+    from lunch_planner.menu_catalog.persistence import set_menu_override, store_menu_items
+
+    store_menu_items(
+        [
+            (
+                date(2026, 8, 10),
+                [
+                    # 2026-08-10: Hot entree + staple
+                    (date(2026, 8, 10), "FRENCH TOAST STICKS", "BREAKFAST ENTREE"),
+                    (date(2026, 8, 10), "CINNAMON TOAST CRUNCH", "BREAKFAST ENTREE"),
+                    # 2026-08-11: Only staples
+                    (date(2026, 8, 11), "YOGURT & GRANOLA", "BREAKFAST ENTREE"),
+                    (date(2026, 8, 11), "TRIX", "BREAKFAST ENTREE"),
+                    # 2026-08-12: Breakfast Taco with display override
+                    (date(2026, 8, 12), "BREAKFAST TACO", "BREAKFAST ENTREE"),
+                ],
+            )
+        ],
+        app_module.DB_PATH,
+    )
+    set_menu_override("BREAKFAST TACO", "Warm Breakfast Taco", app_module.DB_PATH)
+
+    data = client.get("/api/month?month=2026-08").json()
+
+    assert "breakfast_specials" in data
+    specials = data["breakfast_specials"]
+    assert specials["2026-08-10"] == "French Toast Sticks"
+    assert specials["2026-08-11"] == "Assorted Cereal & Yogurt"
+    assert specials["2026-08-12"] == "Warm Breakfast Taco"
+    # Day with no items (student holiday / no menu)
+    assert specials["2026-08-13"] is None
+    # Weekend
+    assert specials["2026-08-15"] is None
+    assert specials["2026-08-16"] is None
+
