@@ -200,3 +200,31 @@ def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsy
 
     assert exit_code == 2
     assert capsys.readouterr().err == "SCHOOL_ID not set\n"
+
+
+def test_refresh_triggers_breakfast_publication_for_upcoming_weeks(tmp_path) -> None:
+    from conftest import FakeObj, FakeSkylightClient
+
+    from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
+    from lunch_planner.publication.skylight_adapter import PyskylightAdapter
+
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _Source()
+    client = FakeSkylightClient()
+    client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
+
+    refresh = MenuCatalogRefresh(
+        db_path,
+        source,
+        adapter_factory=lambda: PyskylightAdapter(client, "frame-1"),
+    )
+    result = refresh.refresh(REFERENCE)
+
+    assert result.succeeded
+    breakfast_sittings = [s for s in client.sittings if s.meal_category_id == "cat-breakfast"]
+    assert len(breakfast_sittings) > 0
+    assert all(s.notes == SCHOOL_BREAKFAST_MARKER for s in breakfast_sittings)
+    recipe = client.recipe_by_id(breakfast_sittings[0].meal_recipe_id)
+    assert recipe is not None
+    assert recipe.summary == "French Toast Sticks"

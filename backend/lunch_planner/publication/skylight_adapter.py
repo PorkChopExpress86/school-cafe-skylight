@@ -63,6 +63,18 @@ def skylight_frame_id() -> str:
     return skylight_credentials().frame_id
 
 
+def default_skylight_adapter() -> PyskylightAdapter | None:
+    """Return a configured Skylight adapter if credentials are present, else None."""
+    try:
+        frame_id = skylight_frame_id()
+        creds = skylight_credentials()
+        if not frame_id or not creds.email or not creds.password:
+            return None
+        return PyskylightAdapter(skylight_login(), frame_id)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def skylight_login() -> SkylightClient:
     """Open a Skylight client, retrying once after a stale cached token."""
     credentials = skylight_credentials()
@@ -88,6 +100,16 @@ def _sitting_falls_on_date(sitting: Any, menu_date: str) -> bool:
     return menu_date in sitting.dates
 
 
+def _extract_notes(sitting: Any) -> str:
+    if hasattr(sitting, "notes") and sitting.notes is not None:
+        return str(sitting.notes)
+    if hasattr(sitting, "attr"):
+        return str(sitting.attr("notes") or "")
+    if hasattr(sitting, "attributes") and isinstance(sitting.attributes, dict):
+        return str(sitting.attributes.get("notes") or "")
+    return ""
+
+
 class PyskylightAdapter:
     """Translate pyskylight behavior into the publication adapter seam."""
 
@@ -101,13 +123,19 @@ class PyskylightAdapter:
                 return str(category.id)
         return None
 
+    def resolve_breakfast_category_id(self) -> str | None:
+        for category in self._client.list_meal_categories(self._frame_id):
+            if (category.label or "").lower() == "breakfast":
+                return str(category.id)
+        return None
+
     def list_recipes(self) -> list[SkylightRecipe]:
         return [
             SkylightRecipe(id=str(recipe.id), summary=(recipe.summary or "").strip())
             for recipe in self._client.list_recipes(self._frame_id)
         ]
 
-    def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]:
+    def _list_sittings_for_category(self, menu_date: str, category_id: str) -> list[SkylightSitting]:
         query_max = (date_cls.fromisoformat(menu_date) + timedelta(days=1)).isoformat()
         try:
             sittings = self._client.list_sittings(
@@ -118,32 +146,75 @@ class PyskylightAdapter:
         except Exception as exc:  # noqa: BLE001
             raise RuntimeError(f"list_sittings({menu_date}): {exc}") from exc
         return [
-            SkylightSitting(id=str(sitting.id), meal_recipe_id=str(sitting.meal_recipe_id or ""))
+            SkylightSitting(
+                id=str(sitting.id),
+                meal_recipe_id=str(sitting.meal_recipe_id or ""),
+                notes=_extract_notes(sitting),
+            )
             for sitting in sittings
-            if str(sitting.meal_category_id) == str(lunch_id)
+            if str(sitting.meal_category_id) == str(category_id)
             and _sitting_falls_on_date(sitting, menu_date)
         ]
+
+    def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]:
+        return self._list_sittings_for_category(menu_date, lunch_id)
+
+    def list_breakfast_sittings(self, menu_date: str, breakfast_id: str) -> list[SkylightSitting]:
+        return self._list_sittings_for_category(menu_date, breakfast_id)
 
     def delete_sitting(self, sitting_id: str, menu_date: str) -> None:
         self._client.delete_sitting(self._frame_id, sitting_id, menu_date)
 
-    def create_recipe(self, summary: str, description: str, lunch_id: str) -> SkylightRecipe:
+    def create_recipe(self, summary: str, description: str, category_id: str) -> SkylightRecipe:
         recipe = self._client.create_recipe(
             self._frame_id,
             summary=summary,
             description=description,
-            meal_category_id=lunch_id,
+            meal_category_id=category_id,
         )
         return SkylightRecipe(id=str(recipe.id), summary=(recipe.summary or "").strip())
 
-    def create_sitting(self, menu_date: str, lunch_id: str, recipe_id: str) -> SkylightSitting:
+    def create_sitting(
+        self,
+        menu_date: str,
+        category_id: str,
+        recipe_id: str,
+        notes: str = "",
+    ) -> SkylightSitting:
+        extra = {"notes": notes} if notes else None
         sitting = self._client.create_sitting(
             self._frame_id,
             date=menu_date,
-            meal_category_id=lunch_id,
+            meal_category_id=category_id,
             meal_recipe_id=recipe_id,
+            extra=extra,
         )
-        return SkylightSitting(id=str(sitting.id), meal_recipe_id=str(sitting.meal_recipe_id))
+        return SkylightSitting(
+            id=str(sitting.id),
+            meal_recipe_id=str(sitting.meal_recipe_id or ""),
+            notes=_extract_notes(sitting) or notes,
+        )
+
+    def update_sitting(
+        self,
+        sitting_id: str,
+        menu_date: str,
+        recipe_id: str,
+        notes: str = "",
+    ) -> SkylightSitting:
+        fields: dict[str, Any] = {"meal_recipe_id": recipe_id}
+        if notes:
+            fields["notes"] = notes
+        sitting = self._client.update_sitting(
+            self._frame_id,
+            sitting_id,
+            **fields,
+        )
+        return SkylightSitting(
+            id=str(sitting.id),
+            meal_recipe_id=str(getattr(sitting, "meal_recipe_id", recipe_id) or recipe_id),
+            notes=_extract_notes(sitting) or notes,
+        )
 
     def close(self) -> None:
         self._client.close()
