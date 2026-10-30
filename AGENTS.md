@@ -41,7 +41,7 @@ Default canonical labels are used. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context layout: `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+Single-context layout: `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 
 <!-- vault-memory:start -->
 ## Shared Project Memory

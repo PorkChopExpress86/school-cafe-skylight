@@ -14,7 +14,7 @@ Docker Compose and stores its SQLite database on the host.
 ## Architecture
 
 The application is a feature-oriented modular monolith. ADR-0004 is the
-governing organization decision; `CONTEXT.md` defines the domain vocabulary.
+governing organization decision; `GLOSSARY.md` defines the domain vocabulary.
 
 ```
 backend/lunch_planner/
@@ -88,7 +88,7 @@ data unless it records and restores the original selections.
 
 ## Further documentation
 
-- [CONTEXT.md](CONTEXT.md) - domain vocabulary.
+- [GLOSSARY.md](GLOSSARY.md) - domain vocabulary.
 - [ADR-0004](docs/adr/0004-organize-code-by-domain-feature.md) - feature-oriented modular monolith decision.
 - [backend/AGENTS.md](backend/AGENTS.md) - concise backend contributor guidance.
 - [backend/DB_SCHEMA.md](backend/DB_SCHEMA.md) - SQLite schema and ownership.
