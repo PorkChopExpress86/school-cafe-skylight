@@ -45,6 +45,23 @@ TITLE_CASE_EXCEPTIONS: dict[str, str] = {
 }
 
 
+def clean_menu_description(text: str) -> str:
+    """Normalize portion and packaging noise from menu descriptions before casing or storage."""
+    if not text:
+        return ""
+    cleaned = text
+    # 1. Cup/bowl followed by portion, e.g. "Cup 4.5 oz", ", Cup 4.5 oz"
+    cleaned = re.sub(r"(?:,\s*)?\b(?:cup|bowl)\s+\d+(?:\.\d+)?\s*oz\b\.?", "", cleaned, flags=re.IGNORECASE)
+    # 2. Portion followed by cup/bowl or standalone oz, e.g. ", 2 oz cup", ", 1 oz bowl", ", 3.1 oz"
+    cleaned = re.sub(r"(?:,\s*)?\b\d+(?:\.\d+)?\s*oz(?:\s+(?:cup|bowl))?\b\.?", "", cleaned, flags=re.IGNORECASE)
+    # 3. Reduced sugar, e.g. ", Reduced Sugar", "Reduced Sugar"
+    cleaned = re.sub(r"(?:,\s*)?\breduced\s+sugar\b", "", cleaned, flags=re.IGNORECASE)
+    # Clean up double commas, extra spaces, dangling punctuation
+    cleaned = re.sub(r",\s*,+", ",", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned.strip(" ,-")
+
+
 def _title_case_simple(text: str) -> str:
     """Convert ALL CAPS to Title Case, preserving acronyms and punctuation.
 
@@ -94,14 +111,18 @@ class MenuItemDisplay:
         """Convert an ALL CAPS menu item description to proper Title Case.
 
         Rules:
+          - Automatically cleans packaging and portion noise before casing.
           - Empty or already mixed-case text is returned as-is (idempotent).
           - ALL CAPS text is converted to Title Case.
           - Known acronyms (BBQ, PB, PBJ, OG, USDA) are preserved uppercase.
           - Known food terms (Mac, Rotini, etc.) get their canonical casing.
         """
-        if not text or not text.isupper():
+        if not text:
             return text
-        return _apply_title_case_exceptions(_title_case_simple(text))
+        cleaned = clean_menu_description(text)
+        if not cleaned or not cleaned.isupper():
+            return cleaned or text
+        return _apply_title_case_exceptions(_title_case_simple(cleaned))
 
     def display(self, text: str) -> str:
         """Resolve `text` to its display form.
@@ -113,6 +134,10 @@ class MenuItemDisplay:
         if not text or text in self._passthrough:
             return text
         override = self._overrides.get(text)
+        if override:
+            return override
+        cleaned = clean_menu_description(text)
+        override = self._overrides.get(cleaned)
         if override:
             return override
         cased = self.cased(text)

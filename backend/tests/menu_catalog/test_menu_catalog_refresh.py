@@ -20,16 +20,18 @@ CONFIG = SchoolCafeConfig("school-1")
 class _Source:
     def __init__(self, config=CONFIG) -> None:
         self.current_config = config
-        self.fetches: list[date] = []
+        self.fetches: list[tuple[str, date]] = []
         self.error: Exception | None = None
 
     def config(self):
         return self.current_config
 
-    def fetch_week(self, _config, reference):
-        self.fetches.append(reference)
+    def fetch_week(self, config, reference):
+        self.fetches.append((config.meal_type, reference))
         if self.error is not None:
             raise self.error
+        if config.meal_type == "Breakfast":
+            return [DayMenu(reference, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")])]
         return [DayMenu(reference, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])]
 
 
@@ -54,10 +56,14 @@ def test_refresh_collects_all_weeks_before_one_store_and_one_log(monkeypatch, tm
     assert result.status == "refreshed"
     assert result.succeeded is True
     assert source.fetches == [
-        date(2026, 8, 10),
-        date(2026, 8, 17),
-        date(2026, 8, 24),
-        date(2026, 8, 31),
+        ("Lunch", date(2026, 8, 10)),
+        ("Breakfast", date(2026, 8, 10)),
+        ("Lunch", date(2026, 8, 17)),
+        ("Breakfast", date(2026, 8, 17)),
+        ("Lunch", date(2026, 8, 24)),
+        ("Breakfast", date(2026, 8, 24)),
+        ("Lunch", date(2026, 8, 31)),
+        ("Breakfast", date(2026, 8, 31)),
     ]
     assert events == ["store", "log:refreshed"]
 
@@ -128,8 +134,34 @@ def test_schedule_runs_the_same_refresh_workflow_when_due(tmp_path) -> None:
     result = MenuCatalogRefresh(db_path, source).run_if_due(SUNDAY_AT_THREE)
 
     assert result.status == "refreshed"
-    assert len(source.fetches) == menu_catalog_refresh.REFRESH_WEEKS
+    assert len(source.fetches) == menu_catalog_refresh.REFRESH_WEEKS * 2
     assert len(fetch_recent_sync_attempts(db_path)) == 1
+
+
+def test_refresh_stores_and_links_breakfast_items_in_database(tmp_path) -> None:
+    from lunch_planner.menu_catalog.persistence import fetch_menu_items, fetch_unique_menu_items
+
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _Source()
+
+    result = MenuCatalogRefresh(db_path, source).refresh(REFERENCE)
+
+    assert result.status == "refreshed"
+    assert result.items_stored == 8  # 4 weeks * (1 lunch + 1 breakfast)
+
+    items = fetch_menu_items(db_path)
+    categories = {item["category"] for item in items}
+    assert categories == {"LUNCH ENTREE", "BREAKFAST ENTREE"}
+
+    descriptions = {item["description"] for item in items}
+    assert "CHEESE PIZZA" in descriptions
+    assert "FRENCH TOAST STICKS" in descriptions
+
+    unique = fetch_unique_menu_items(db_path)
+    unique_descs = {item["description"]: item["category"] for item in unique}
+    assert unique_descs["CHEESE PIZZA"] == "LUNCH ENTREE"
+    assert unique_descs["FRENCH TOAST STICKS"] == "BREAKFAST ENTREE"
 
 
 def test_schedule_reports_failed_outcomes_and_stops_on_cancellation(monkeypatch, tmp_path) -> None:

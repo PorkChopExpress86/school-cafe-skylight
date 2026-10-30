@@ -12,7 +12,9 @@ token.json
 __pycache__/
 *.py[cod]
 *.egg-info/
+.venv
 .venv/
+backend/.venv
 venv/
 .pytest_cache/
 .mypy_cache/

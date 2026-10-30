@@ -49,8 +49,17 @@ export function CatalogItems({ items, totalItemCount, searchQuery, isSaving, onS
             return (
               <tr key={item.description} className="block md:table-row p-4 md:p-0 hover:bg-slate-800/40 transition-colors">
                 <td className="block md:table-cell py-1.5 md:py-3 md:px-5 font-semibold text-slate-100">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span>{item.display_description}</span>
+                    {item.category?.toUpperCase().includes("BREAKFAST") ? (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-sm">
+                        Breakfast
+                      </span>
+                    ) : item.category?.toUpperCase().includes("LUNCH") ? (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-950/80 text-blue-300 border border-blue-800/60 shadow-sm">
+                        Lunch
+                      </span>
+                    ) : null}
                     {isOverridden ? (
                       <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-sm">
                         Overridden
