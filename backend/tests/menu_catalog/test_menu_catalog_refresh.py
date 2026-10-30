@@ -202,9 +202,29 @@ def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsy
     assert capsys.readouterr().err == "SCHOOL_ID not set\n"
 
 
-def test_refresh_triggers_breakfast_publication_for_upcoming_weeks(tmp_path) -> None:
+def test_refresh_invokes_on_refresh_callback_with_dates(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _Source()
+    refreshed_dates: list[list[date]] = []
+
+    refresh = MenuCatalogRefresh(
+        db_path,
+        source,
+        on_refresh=refreshed_dates.append,
+    )
+    result = refresh.refresh(REFERENCE)
+
+    assert result.succeeded
+    assert len(refreshed_dates) == 1
+    # 4 weeks * 5 days = 20 school dates
+    assert len(refreshed_dates[0]) == 20
+
+
+def test_refresh_triggers_breakfast_publication_via_on_refresh(tmp_path) -> None:
     from conftest import FakeObj, FakeSkylightClient
 
+    from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
     from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
     from lunch_planner.publication.skylight_adapter import PyskylightAdapter
 
@@ -214,10 +234,11 @@ def test_refresh_triggers_breakfast_publication_for_upcoming_weeks(tmp_path) -> 
     client = FakeSkylightClient()
     client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
 
+    publisher = BreakfastPublisher(db_path, adapter_factory=lambda: PyskylightAdapter(client, "frame-1"))
     refresh = MenuCatalogRefresh(
         db_path,
         source,
-        adapter_factory=lambda: PyskylightAdapter(client, "frame-1"),
+        on_refresh=publisher.publish,
     )
     result = refresh.refresh(REFERENCE)
 

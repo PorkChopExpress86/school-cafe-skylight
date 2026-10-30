@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from lunch_planner.menu_catalog import persistence as db
-from lunch_planner.school_menu.models import SchoolCafeConfig
+from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
 
 REFRESH_WEEKS = 4
@@ -55,11 +55,11 @@ class MenuCatalogRefresh:
         self,
         db_path: Path,
         source: SchoolMenuSource,
-        adapter_factory: Callable[[], Any] | None = None,
+        on_refresh: Callable[[Sequence[date]], None] | None = None,
     ) -> None:
         self._db_path = db_path
         self._source = source
-        self._adapter_factory = adapter_factory
+        self._on_refresh = on_refresh
 
     def refresh(
         self,
@@ -94,13 +94,10 @@ class MenuCatalogRefresh:
                 (week_start, _catalog_items(self._source, config, week_start)) for week_start in week_starts
             ]
             total_stored = db.store_menu_items(fetched_weeks, self._db_path)
-            if self._adapter_factory is not None:
+            if self._on_refresh is not None:
                 try:
-                    from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
-                    from lunch_planner.school_menu.models import get_week_dates
-
                     refresh_dates = [d for ws in week_starts for d in get_week_dates(ws)]
-                    BreakfastPublisher(self._db_path, self._adapter_factory).publish(refresh_dates)
+                    self._on_refresh(refresh_dates)
                 except Exception:  # noqa: BLE001
                     pass
             result = MenuCatalogRefreshResult(
@@ -205,14 +202,7 @@ def _catalog_items(
 
 def default_menu_catalog_refresh(
     db_path: Path,
-    adapter_factory: Callable[[], Any] | None = None,
+    on_refresh: Callable[[Sequence[date]], None] | None = None,
 ) -> MenuCatalogRefresh:
     """Create the production Menu Catalog Refresh module."""
-    if adapter_factory is None:
-        try:
-            from lunch_planner.publication.skylight_adapter import default_skylight_adapter
-
-            adapter_factory = default_skylight_adapter
-        except Exception:  # noqa: BLE001
-            adapter_factory = None
-    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource(), adapter_factory=adapter_factory)
+    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource(), on_refresh=on_refresh)

@@ -41,33 +41,68 @@ def date_key(value: date) -> str:
     return f"{value.month}/{value.day}/{value.year}"
 
 
+def _is_valid_menu_item(description: str, category: str) -> bool:
+    """Determine whether a menu item description and category should be included.
+
+    Args:
+        description: Cleaned item description string.
+        category: Category string from SchoolCafé.
+
+    Returns:
+        True if the item is non-empty, published, and not an excluded breakfast side; False otherwise.
+    """
+    if not description or "not been published" in description.lower():
+        return False
+    category_upper = category.upper()
+    if "BREAKFAST" in category_upper and category_upper != "BREAKFAST ENTREE":
+        return False
+    return True
+
+
+def _to_menu_item(item_data: Any, fallback_category: str = "") -> MenuItem | None:
+    """Extract and validate a MenuItem from raw dictionary data.
+
+    Args:
+        item_data: Raw item dictionary from SchoolCafé payload.
+        fallback_category: Category name to use if not present in item_data.
+
+    Returns:
+        A validated MenuItem, or None if the item is invalid or excluded.
+    """
+    if not isinstance(item_data, dict):
+        return None
+    raw_desc = str(item_data.get("MenuItemDescription", "")).strip()
+    description = clean_menu_description(raw_desc)
+    category = str(item_data.get("Category", fallback_category)).strip()
+    if not _is_valid_menu_item(description, category):
+        return None
+    return MenuItem(description=description, category=category)
+
+
 def extract_items(entries: Any) -> list[MenuItem]:
-    """Flatten either supported SchoolCafe response shape into source Menu items."""
+    """Flatten either supported SchoolCafe response shape into source Menu items.
+
+    Args:
+        entries: Raw entries list or dict from SchoolCafé JSON response.
+
+    Returns:
+        List of cleaned MenuItem instances with sides excluded for breakfast.
+    """
     items: list[MenuItem] = []
     if isinstance(entries, list):
-        for item in entries:
-            if isinstance(item, dict):
-                description = clean_menu_description(str(item.get("MenuItemDescription", "")).strip())
-                category = str(item.get("Category", "")).strip()
-                if not description or "not been published" in description.lower():
-                    continue
-                category_upper = category.upper()
-                if category_upper.startswith("BREAKFAST") and category_upper != "BREAKFAST ENTREE":
-                    continue
-                items.append(MenuItem(description=description, category=category))
+        for entry in entries:
+            item = _to_menu_item(entry)
+            if item is not None:
+                items.append(item)
     elif isinstance(entries, dict):
         for category, section_items in entries.items():
             if not isinstance(section_items, list):
                 continue
             category_str = str(category).strip()
-            category_upper = category_str.upper()
-            if category_upper.startswith("BREAKFAST") and category_upper != "BREAKFAST ENTREE":
-                continue
-            for item in section_items:
-                if isinstance(item, dict):
-                    description = clean_menu_description(str(item.get("MenuItemDescription", "")).strip())
-                    if description and "not been published" not in description.lower():
-                        items.append(MenuItem(description=description, category=category_str))
+            for entry in section_items:
+                item = _to_menu_item(entry, fallback_category=category_str)
+                if item is not None:
+                    items.append(item)
     return items
 
 

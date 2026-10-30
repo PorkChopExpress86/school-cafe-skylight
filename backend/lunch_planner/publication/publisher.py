@@ -11,6 +11,7 @@ from typing import Protocol
 
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.publication import persistence as publication_persistence
+from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.models import (
     DatePublicationOutcome,
     DatePublicationStatus,
@@ -157,8 +158,6 @@ class MealPlanPublisher:
                             }
                         )
                         try:
-                            from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
-
                             BreakfastPublisher(self._db_path).publish(claimed_dates, adapter=adapter)
                         except Exception:  # noqa: BLE001
                             pass

@@ -47,6 +47,20 @@ def test_extract_breakfast_items_dict_format_filters_sides_and_normalizes() -> N
     ]
 
 
+def test_extract_breakfast_items_excludes_all_non_entree_breakfast_categories() -> None:
+    entries = [
+        {"MenuItemDescription": "BREAKFAST BURRITO", "Category": "BREAKFAST ENTREE"},
+        {"MenuItemDescription": "APPLE SLICES", "Category": "Breakfast Fruit"},
+        {"MenuItemDescription": "1% CHOCOLATE MILK", "Category": "Breakfast Milk"},
+        {"MenuItemDescription": "ORANGE JUICE", "Category": "Breakfast Juice"},
+        {"MenuItemDescription": "HASH BROWNS", "Category": "Breakfast Sides"},
+        {"MenuItemDescription": "SYRUP CUP", "Category": "Breakfast Condiments"},
+    ]
+    items = extract_items(entries)
+    assert items == [MenuItem(description="BREAKFAST BURRITO", category="BREAKFAST ENTREE")]
+
+
+
 def test_get_weekly_items_retrieves_breakfast_entrees_for_entire_week(monkeypatch) -> None:
     monday_payload = {
         "8/24/2026": [

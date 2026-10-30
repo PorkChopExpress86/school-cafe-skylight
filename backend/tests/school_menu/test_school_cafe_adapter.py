@@ -44,3 +44,14 @@ def test_load_school_menu_config_reads_breakfast_serving_line(monkeypatch) -> No
     breakfast_config = config.for_breakfast()
     assert breakfast_config.serving_line == "Custom Breakfast Line"
     assert breakfast_config.meal_type == "Breakfast"
+
+
+def test_load_school_menu_config_ignores_unsupported_serving_line_env(monkeypatch) -> None:
+    monkeypatch.setenv("SCHOOL_ID", "5678")
+    monkeypatch.delenv("SCHOOL_CAFE_BREAKFAST_SERVING_LINE", raising=False)
+    monkeypatch.setenv("SCHOOL_BREAKFAST_SERVING_LINE", "Wrong Breakfast Line")
+
+    config = load_school_menu_config()
+    assert config is not None
+    assert config.breakfast_serving_line == "Breakfast - ELE"
+

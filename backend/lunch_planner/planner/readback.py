@@ -76,11 +76,17 @@ class WeekPlannerReadback:
         display = MenuItemDisplayRead.read(db_path)
 
         db_breakfast = menu_catalog_db.fetch_breakfast_items_for_dates(dates, db_path)
-        if not any(db_breakfast.values()):
-            b_menu = read_week_breakfast(ref, db_path)
-            b_by_date = {day.date.isoformat(): [item.description for item in day.items] for day in (b_menu.days or [])}
-        else:
-            b_by_date = {}
+        missing_dates = [d for d in dates if not db_breakfast.get(d)]
+        b_by_date: dict[str, list[str]] = {}
+        if missing_dates:
+            try:
+                b_menu = read_week_breakfast(ref, db_path)
+                b_by_date = {
+                    day.date.isoformat(): [item.description for item in day.entrees]
+                    for day in (b_menu.days or [])
+                }
+            except Exception:  # noqa: BLE001
+                b_by_date = {}
 
         daily_breakfast = {
             d: resolve_featured_breakfast_special(db_breakfast.get(d) or b_by_date.get(d, []), display=display)

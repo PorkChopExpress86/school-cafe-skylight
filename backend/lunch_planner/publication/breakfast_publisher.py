@@ -79,6 +79,15 @@ class BreakfastPublisher:
         dates: Sequence[date],
         adapter: SkylightAdapter,
     ) -> list[BreakfastDateOutcome]:
+        """Publish breakfast specials for a sequence of dates to Skylight.
+
+        Args:
+            dates: The school dates to publish.
+            adapter: Active Skylight client adapter session.
+
+        Returns:
+            List of date-by-date publication outcomes.
+        """
         try:
             breakfast_id = adapter.resolve_breakfast_category_id()
         except Exception as exc:  # noqa: BLE001
@@ -116,7 +125,10 @@ class BreakfastPublisher:
             ]
 
         date_strs = [d.isoformat() for d in dates]
-        db_breakfast = catalog_db.fetch_breakfast_items_for_dates(date_strs, self._db_path)
+        try:
+            db_breakfast = catalog_db.fetch_breakfast_items_for_dates(date_strs, self._db_path)
+        except Exception:  # noqa: BLE001
+            db_breakfast = {}
         display = MenuItemDisplayRead.read(self._db_path)
 
         outcomes: list[BreakfastDateOutcome] = []
@@ -146,16 +158,42 @@ class BreakfastPublisher:
         recipes: dict[str, Any],
         recipes_by_id: dict[str, Any],
     ) -> BreakfastDateOutcome:
+        """Publish or reconcile the breakfast special for a single date.
+
+        Args:
+            target_date: Calendar date object for the day being published.
+            menu_date: ISO 8601 string representation of the date (YYYY-MM-DD).
+            adapter: Active Skylight client adapter session.
+            breakfast_id: Skylight category ID for Breakfast.
+            raw_items: Stored raw menu item descriptions from catalog DB, if available.
+            display: MenuItemDisplayRead resolver for casing and overrides.
+            recipes: Mapping of recipe summary titles to SkylightRecipe objects.
+            recipes_by_id: Mapping of recipe IDs to SkylightRecipe objects.
+
+        Returns:
+            The publication outcome for the given date.
+        """
         items = raw_items
-        if not items:
+        fetch_error: str | None = None
+        if not items and target_date.weekday() < 5:
             try:
                 week_menu = read_week_breakfast(target_date, self._db_path)
-                for day in week_menu.days or []:
-                    if day.date.isoformat() == menu_date:
-                        items = [item.description for item in day.items]
-                        break
-            except Exception:  # noqa: BLE001
-                pass
+                if week_menu.error:
+                    fetch_error = week_menu.error
+                elif week_menu.days is not None:
+                    for day in week_menu.days:
+                        if day.date.isoformat() == menu_date:
+                            items = [item.description for item in day.entrees]
+                            break
+            except Exception as exc:  # noqa: BLE001
+                fetch_error = f"{type(exc).__name__}: {exc}"
+
+        if fetch_error is not None:
+            return BreakfastDateOutcome(
+                menu_date=menu_date,
+                status="failed",
+                message=f"Could not retrieve breakfast items: {fetch_error}",
+            )
 
         special = resolve_featured_breakfast_special(items, display=display)
 
