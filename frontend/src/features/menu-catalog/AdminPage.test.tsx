@@ -9,8 +9,9 @@ import AdminPage from "./AdminPage"
 
 const ADMIN_RESPONSE = {
   items: [
-    { description: "CHEESE PIZZA", category: "Entree", display_description: "Cheese Pizza" },
+    { description: "CHEESE PIZZA", category: "LUNCH ENTREE", display_description: "Cheese Pizza" },
     { description: "MILK", category: "Beverage", display_description: "Milk" },
+    { description: "FRENCH TOAST STICKS", category: "BREAKFAST ENTREE", display_description: "French Toast Sticks" },
   ],
   attempts: [
     {
@@ -96,11 +97,18 @@ describe("Menu Catalog administration", () => {
 
     expect(await screen.findByRole("heading", { name: "Menu Sync Admin" })).toBeTruthy()
     expect(screen.getByText("School menu unavailable")).toBeTruthy()
-    expect(screen.getByText("2 Unique Items")).toBeTruthy()
+    expect(screen.getByText("3 Unique Items")).toBeTruthy()
 
+    // Searching by "breakfast" category or item
+    fireEvent.change(screen.getByPlaceholderText("Search items..."), { target: { value: "breakfast" } })
+    expect(screen.getByText("FRENCH TOAST STICKS")).toBeTruthy()
+    expect(screen.queryByText("CHEESE PIZZA")).toBeNull()
+
+    // Search by item name
     fireEvent.change(screen.getByPlaceholderText("Search items..."), { target: { value: "pizza" } })
     expect(screen.getByText("CHEESE PIZZA")).toBeTruthy()
     expect(screen.queryByText("MILK")).toBeNull()
+    expect(screen.queryByText("FRENCH TOAST STICKS")).toBeNull()
 
     fireEvent.change(screen.getByDisplayValue("Cheese Pizza"), { target: { value: "Perfect Pizza" } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))

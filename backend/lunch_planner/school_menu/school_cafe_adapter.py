@@ -8,6 +8,7 @@ import urllib.request
 from datetime import date
 from typing import Any
 
+from lunch_planner.menu_catalog.display import clean_menu_description
 from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig, get_week_dates
 
 BASE_URL = "https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitemsByGrade"
@@ -46,19 +47,27 @@ def extract_items(entries: Any) -> list[MenuItem]:
     if isinstance(entries, list):
         for item in entries:
             if isinstance(item, dict):
-                description = str(item.get("MenuItemDescription", "")).strip()
+                description = clean_menu_description(str(item.get("MenuItemDescription", "")).strip())
                 category = str(item.get("Category", "")).strip()
-                if description and "not been published" not in description.lower():
-                    items.append(MenuItem(description=description, category=category))
+                if not description or "not been published" in description.lower():
+                    continue
+                category_upper = category.upper()
+                if category_upper.startswith("BREAKFAST") and category_upper != "BREAKFAST ENTREE":
+                    continue
+                items.append(MenuItem(description=description, category=category))
     elif isinstance(entries, dict):
         for category, section_items in entries.items():
             if not isinstance(section_items, list):
                 continue
+            category_str = str(category).strip()
+            category_upper = category_str.upper()
+            if category_upper.startswith("BREAKFAST") and category_upper != "BREAKFAST ENTREE":
+                continue
             for item in section_items:
                 if isinstance(item, dict):
-                    description = str(item.get("MenuItemDescription", "")).strip()
+                    description = clean_menu_description(str(item.get("MenuItemDescription", "")).strip())
                     if description and "not been published" not in description.lower():
-                        items.append(MenuItem(description=description, category=category))
+                        items.append(MenuItem(description=description, category=category_str))
     return items
 
 

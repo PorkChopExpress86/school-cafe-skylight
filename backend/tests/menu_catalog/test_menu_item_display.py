@@ -12,7 +12,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from lunch_planner.menu_catalog.display import MenuItemDisplay, cased_menu_item
+from lunch_planner.menu_catalog.display import (
+    MenuItemDisplay,
+    cased_menu_item,
+    clean_menu_description,
+)
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.menu_catalog.persistence import set_menu_override
 from lunch_planner.menu_catalog.readback import MenuCatalogReadback
@@ -89,6 +93,38 @@ class TestCasingRule:
         first = cased_menu_item("HOT DOG")
         second = MenuItemDisplay().cased("HOT DOG")
         assert first == second == "Hot Dog"
+
+    def test_normalizes_packaging_and_portion_text_before_casing(self):
+        assert cased_menu_item("CINNAMON TOAST CRUNCH, 2 OZ CUP") == "Cinnamon Toast Crunch"
+        assert cased_menu_item("APPLE JACKS, REDUCED SUGAR") == "Apple Jacks"
+        assert cased_menu_item("CUP 4.5 OZ YOGURT") == "Yogurt"
+        assert cased_menu_item("TRIX, REDUCED SUGAR, 2 OZ CUP") == "Trix"
+        assert cased_menu_item("MINI PANCAKES, 3.1 OZ") == "Mini Pancakes"
+
+
+class TestDescriptionCleaning:
+    def test_cleans_portion_cup_suffix(self):
+        assert clean_menu_description("CINNAMON TOAST CRUNCH, 2 OZ CUP") == "CINNAMON TOAST CRUNCH"
+
+    def test_cleans_reduced_sugar_suffix(self):
+        assert clean_menu_description("APPLE JACKS, REDUCED SUGAR") == "APPLE JACKS"
+
+    def test_cleans_cup_portion_prefix(self):
+        assert clean_menu_description("CUP 4.5 OZ YOGURT") == "YOGURT"
+
+    def test_cleans_bowl_portion_suffix(self):
+        assert clean_menu_description("COCOA PUFFS, 1 OZ BOWL") == "COCOA PUFFS"
+
+    def test_cleans_multiple_packaging_tags(self):
+        assert clean_menu_description("TRIX, REDUCED SUGAR, 2 OZ CUP") == "TRIX"
+
+    def test_leaves_unadorned_descriptions_untouched(self):
+        assert clean_menu_description("FRENCH TOAST STICKS") == "FRENCH TOAST STICKS"
+        assert (
+            clean_menu_description("SUNBUTTER & JELLY CRUSTLESS SANDWICH, CRACKERS, & STRING CHEESE")
+            == "SUNBUTTER & JELLY CRUSTLESS SANDWICH, CRACKERS, & STRING CHEESE"
+        )
+
 
 
 class TestDisplayConsumersAgree:

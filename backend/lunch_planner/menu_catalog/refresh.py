@@ -174,7 +174,18 @@ def _catalog_items(
     week_start: date,
 ) -> list[tuple[date, str, str]]:
     days = source.fetch_week(config, week_start)
-    return [(day.date, entree.description, entree.category) for day in days for entree in day.entrees]
+    items = [(day.date, entree.description, entree.category) for day in days for entree in day.entrees]
+
+    if getattr(config, "meal_type", "").lower() != "breakfast" and hasattr(config, "for_breakfast"):
+        breakfast_config = config.for_breakfast()
+        if breakfast_config.serving_line:
+            breakfast_days = source.fetch_week(breakfast_config, week_start)
+            items.extend(
+                (day.date, entree.description, entree.category)
+                for day in breakfast_days
+                for entree in day.entrees
+            )
+    return items
 
 
 def default_menu_catalog_refresh(db_path: Path) -> MenuCatalogRefresh:

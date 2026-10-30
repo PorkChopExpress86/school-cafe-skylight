@@ -12,6 +12,17 @@ class SchoolCafeConfig:
     serving_line: str = "TD Lunch Elementary"
     meal_type: str = "Lunch"
     grade: str = "02"
+    breakfast_serving_line: str = "Breakfast - ELE"
+
+    def for_breakfast(self) -> SchoolCafeConfig:
+        """Return a copy of this configuration targeting the breakfast serving line and meal type."""
+        return SchoolCafeConfig(
+            school_id=self.school_id,
+            serving_line=self.breakfast_serving_line,
+            meal_type="Breakfast",
+            grade=self.grade,
+            breakfast_serving_line=self.breakfast_serving_line,
+        )
 
 
 @dataclass(frozen=True)

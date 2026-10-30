@@ -7,14 +7,14 @@ from datetime import datetime
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefreshResult
 
 
-def _store_menu_item(app_module, menu_date: str, description: str) -> None:
+def _store_menu_item(app_module, menu_date: str, description: str, category: str = "LUNCH ENTREE") -> None:
     with app_module.get_db() as conn:
         conn.execute(
             """
             INSERT INTO menu_items (menu_date, description, category, week_start, fetched_at)
-            VALUES (?, ?, 'LUNCH ENTREE', '2026-08-10', '2026-08-01T00:00:00')
+            VALUES (?, ?, ?, '2026-08-10', '2026-08-01T00:00:00')
             """,
-            (menu_date, description),
+            (menu_date, description, category),
         )
         conn.commit()
 
@@ -71,3 +71,27 @@ def test_manual_refresh_route_projects_the_shared_typed_outcome(client, app_modu
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "message": "Refreshed catalog."}
+
+
+def test_admin_returns_breakfast_items_and_supports_overrides(client, app_module):
+    _store_menu_item(app_module, "2026-08-11", "CHEESE PIZZA", category="LUNCH ENTREE")
+    _store_menu_item(app_module, "2026-08-11", "FRENCH TOAST STICKS", category="BREAKFAST ENTREE")
+
+    catalog = client.get("/api/admin")
+    assert catalog.status_code == 200
+    items = catalog.json()["items"]
+    assert any(
+        item["description"] == "FRENCH TOAST STICKS" and item["category"] == "BREAKFAST ENTREE" for item in items
+    )
+
+    # Pin display override on breakfast item
+    override_resp = client.post(
+        "/api/admin/override",
+        json={"original": "FRENCH TOAST STICKS", "replacement": "Crispy French Toast Sticks"},
+    )
+    assert override_resp.status_code == 200
+
+    updated_catalog = client.get("/api/admin").json()
+    breakfast_entry = next(item for item in updated_catalog["items"] if item["description"] == "FRENCH TOAST STICKS")
+    assert breakfast_entry["display_description"] == "Crispy French Toast Sticks"
+
