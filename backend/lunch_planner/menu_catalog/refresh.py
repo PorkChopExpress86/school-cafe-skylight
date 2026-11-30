@@ -176,7 +176,8 @@ class MenuCatalogRefresh:
 
 
 def _week_starts(reference: date) -> list[date]:
-    first_week_start = reference - timedelta(days=reference.weekday())
+    weekday = reference.weekday()
+    first_week_start = reference + timedelta(days=7 - weekday if weekday >= 5 else -weekday)
     return [first_week_start + timedelta(days=week_offset * 7) for week_offset in range(REFRESH_WEEKS)]
 
 

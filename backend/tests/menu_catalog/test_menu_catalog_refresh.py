@@ -249,3 +249,12 @@ def test_refresh_triggers_breakfast_publication_via_on_refresh(tmp_path) -> None
     recipe = client.recipe_by_id(breakfast_sittings[0].meal_recipe_id)
     assert recipe is not None
     assert recipe.summary == "French Toast Sticks"
+
+
+def test_sunday_schedule_covers_the_four_upcoming_school_weeks(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+
+    result = MenuCatalogRefresh(db_path, _Source()).run_if_due(SUNDAY_AT_THREE)
+
+    assert result.weeks_covered == ("2026-08-31", "2026-09-07", "2026-09-14", "2026-09-21")
