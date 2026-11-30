@@ -79,15 +79,7 @@ class BreakfastPublisher:
         dates: Sequence[date],
         adapter: SkylightAdapter,
     ) -> list[BreakfastDateOutcome]:
-        """Publish breakfast specials for a sequence of dates to Skylight.
-
-        Args:
-            dates: The school dates to publish.
-            adapter: Active Skylight client adapter session.
-
-        Returns:
-            List of date-by-date publication outcomes.
-        """
+        """Publish breakfast specials for a sequence of dates to Skylight."""
         try:
             breakfast_id = adapter.resolve_breakfast_category_id()
         except Exception as exc:  # noqa: BLE001
@@ -111,9 +103,7 @@ class BreakfastPublisher:
             ]
 
         try:
-            all_recipes = adapter.list_recipes()
-            recipes = {recipe.summary.strip(): recipe for recipe in all_recipes}
-            recipes_by_id = {recipe.id: recipe for recipe in all_recipes}
+            recipes = {recipe.summary.strip(): recipe for recipe in adapter.list_recipes()}
         except Exception as exc:  # noqa: BLE001
             return [
                 BreakfastDateOutcome(
@@ -124,55 +114,28 @@ class BreakfastPublisher:
                 for d in dates
             ]
 
-        date_strs = [d.isoformat() for d in dates]
         try:
-            db_breakfast = catalog_db.fetch_breakfast_items_for_dates(date_strs, self._db_path)
+            db_breakfast = catalog_db.fetch_breakfast_items_for_dates([d.isoformat() for d in dates], self._db_path)
         except Exception:  # noqa: BLE001
             db_breakfast = {}
         display = MenuItemDisplayRead.read(self._db_path)
 
-        outcomes: list[BreakfastDateOutcome] = []
-        for d, menu_date in zip(dates, date_strs):
-            outcome = self._publish_single_date(
-                d,
-                menu_date,
-                adapter,
-                breakfast_id,
-                db_breakfast.get(menu_date),
-                display,
-                recipes,
-                recipes_by_id,
-            )
-            outcomes.append(outcome)
-
-        return outcomes
+        return [
+            self._publish_single_date(d, adapter, breakfast_id, db_breakfast.get(d.isoformat()), display, recipes)
+            for d in dates
+        ]
 
     def _publish_single_date(
         self,
         target_date: date,
-        menu_date: str,
         adapter: SkylightAdapter,
         breakfast_id: str,
         raw_items: list[str] | None,
         display: MenuItemDisplayRead,
         recipes: dict[str, Any],
-        recipes_by_id: dict[str, Any],
     ) -> BreakfastDateOutcome:
-        """Publish or reconcile the breakfast special for a single date.
-
-        Args:
-            target_date: Calendar date object for the day being published.
-            menu_date: ISO 8601 string representation of the date (YYYY-MM-DD).
-            adapter: Active Skylight client adapter session.
-            breakfast_id: Skylight category ID for Breakfast.
-            raw_items: Stored raw menu item descriptions from catalog DB, if available.
-            display: MenuItemDisplayRead resolver for casing and overrides.
-            recipes: Mapping of recipe summary titles to SkylightRecipe objects.
-            recipes_by_id: Mapping of recipe IDs to SkylightRecipe objects.
-
-        Returns:
-            The publication outcome for the given date.
-        """
+        """Publish or reconcile the breakfast special for a single date."""
+        menu_date = target_date.isoformat()
         items = raw_items
         fetch_error: str | None = None
         if not items and target_date.weekday() < 5:
@@ -230,7 +193,6 @@ class BreakfastPublisher:
                     category_id=breakfast_id,
                 )
                 recipes[special] = recipe
-                recipes_by_id[recipe.id] = recipe
             except Exception as exc:  # noqa: BLE001
                 return BreakfastDateOutcome(
                     menu_date=menu_date,

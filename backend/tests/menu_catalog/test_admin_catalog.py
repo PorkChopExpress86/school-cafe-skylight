@@ -64,7 +64,7 @@ def test_manual_refresh_route_projects_the_shared_typed_outcome(client, app_modu
     monkeypatch.setattr(
         app_module,
         "default_menu_catalog_refresh",
-        lambda db_path: Refresh() if db_path == app_module.DB_PATH else None,
+        lambda db_path, on_refresh=None: Refresh() if db_path == app_module.DB_PATH else None,
     )
 
     response = client.post("/api/admin/sync")

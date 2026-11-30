@@ -66,11 +66,10 @@ def skylight_frame_id() -> str:
 def default_skylight_adapter() -> PyskylightAdapter | None:
     """Return a configured Skylight adapter if credentials are present, else None."""
     try:
-        frame_id = skylight_frame_id()
         creds = skylight_credentials()
-        if not frame_id or not creds.email or not creds.password:
+        if not creds.frame_id or not creds.email or not creds.password:
             return None
-        return PyskylightAdapter(skylight_login(), frame_id)
+        return PyskylightAdapter(skylight_login(), creds.frame_id)
     except Exception:  # noqa: BLE001
         return None
 
@@ -101,14 +100,7 @@ def _sitting_falls_on_date(sitting: Any, menu_date: str) -> bool:
 
 
 def _extract_notes(sitting: Any) -> str:
-    """Extract notes string safely from various pyskylight sitting objects.
-
-    Args:
-        sitting: Raw sitting object or model returned by pyskylight.
-
-    Returns:
-        The extracted notes string, or an empty string if not present.
-    """
+    """Return a sitting's note text, or an empty string when it has none."""
     if hasattr(sitting, "note") and sitting.note is not None:
         return str(sitting.note)
     if hasattr(sitting, "notes") and sitting.notes is not None:
@@ -134,11 +126,6 @@ class PyskylightAdapter:
         return None
 
     def resolve_breakfast_category_id(self) -> str | None:
-        """Find the ID of the 'Breakfast' meal category on this frame.
-
-        Returns:
-            The category ID string if found, or None.
-        """
         for category in self._client.list_meal_categories(self._frame_id):
             if (category.label or "").lower() == "breakfast":
                 return str(category.id)
@@ -151,18 +138,6 @@ class PyskylightAdapter:
         ]
 
     def _list_sittings_for_category(self, menu_date: str, category_id: str) -> list[SkylightSitting]:
-        """Fetch all sittings on a specific date matching the given category ID.
-
-        Args:
-            menu_date: ISO 8601 string date (YYYY-MM-DD).
-            category_id: Skylight meal category ID to filter by.
-
-        Returns:
-            List of normalized SkylightSitting objects belonging to the category on that date.
-
-        Raises:
-            RuntimeError: If querying sittings from Skylight fails.
-        """
         query_max = (date_cls.fromisoformat(menu_date) + timedelta(days=1)).isoformat()
         try:
             sittings = self._client.list_sittings(
@@ -187,15 +162,6 @@ class PyskylightAdapter:
         return self._list_sittings_for_category(menu_date, lunch_id)
 
     def list_breakfast_sittings(self, menu_date: str, breakfast_id: str) -> list[SkylightSitting]:
-        """List all breakfast meal sittings scheduled on a given date.
-
-        Args:
-            menu_date: ISO 8601 string date (YYYY-MM-DD).
-            breakfast_id: Skylight category ID for Breakfast.
-
-        Returns:
-            List of SkylightSitting instances scheduled for breakfast on that date.
-        """
         return self._list_sittings_for_category(menu_date, breakfast_id)
 
     def delete_sitting(self, sitting_id: str, menu_date: str) -> None:
@@ -238,17 +204,6 @@ class PyskylightAdapter:
         recipe_id: str,
         notes: str = "",
     ) -> SkylightSitting:
-        """Update an existing sitting's recipe and notes on Skylight.
-
-        Args:
-            sitting_id: ID of the sitting to update.
-            menu_date: ISO 8601 string date of the sitting (YYYY-MM-DD).
-            recipe_id: ID of the target recipe.
-            notes: Notes string to set on the sitting (defaults to empty).
-
-        Returns:
-            The updated SkylightSitting object.
-        """
         try:
             fields: dict[str, Any] = {"meal_recipe_id": recipe_id}
             if notes:

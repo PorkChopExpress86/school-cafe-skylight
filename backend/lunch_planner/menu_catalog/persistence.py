@@ -140,15 +140,7 @@ def fetch_menu_dates(start_date: str, end_date: str, db_path: Path | None = None
 def fetch_breakfast_items_for_dates(
     dates: list[str], db_path: Path | None = None
 ) -> dict[str, list[str]]:
-    """Return {menu_date: [description, ...]} for breakfast items on the requested dates.
-
-    Args:
-        dates: List of ISO date strings (YYYY-MM-DD).
-        db_path: Path to SQLite database.
-
-    Returns:
-        Mapping of date strings to lists of breakfast entree descriptions.
-    """
+    """Return {menu_date: [description, ...]} for breakfast items on the requested dates."""
     if not dates:
         return {}
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH

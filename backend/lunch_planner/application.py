@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from datetime import date
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +13,7 @@ from lunch_planner.application_lifespan import create_lifespan
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, default_menu_catalog_refresh
 from lunch_planner.menu_catalog.router import create_router as create_menu_catalog_router
 from lunch_planner.planner.router import create_router as create_planner_router
-from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.router import create_router as create_publication_router
-from lunch_planner.publication.skylight_adapter import default_skylight_adapter
 
 
 def create_app(
@@ -26,26 +23,9 @@ def create_app(
     publication_login: Callable[[], Any],
     report_failure: Callable[[str], None],
     static_dir: Path,
-    refresh_factory: Callable[[Path], MenuCatalogRefresh] | None = None,
+    refresh_factory: Callable[[Path], MenuCatalogRefresh] = default_menu_catalog_refresh,
 ) -> FastAPI:
     """Create the application with feature routers, lifecycle, middleware, and SPA serving."""
-    if refresh_factory is None:
-        def _default_refresh_factory(path: Path) -> MenuCatalogRefresh:
-            def _create_adapter():
-                adapter = default_skylight_adapter()
-                if adapter is None:
-                    raise RuntimeError("Skylight credentials not configured")
-                return adapter
-
-            def _on_refresh(dates: Sequence[date]) -> None:
-                try:
-                    BreakfastPublisher(path, _create_adapter).publish(dates)
-                except Exception:  # noqa: BLE001
-                    pass
-
-            return default_menu_catalog_refresh(path, on_refresh=_on_refresh)
-
-        refresh_factory = _default_refresh_factory
     app = FastAPI(
         title="School Lunch Planner",
         lifespan=create_lifespan(

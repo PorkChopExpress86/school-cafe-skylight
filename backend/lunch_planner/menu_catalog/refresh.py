@@ -189,7 +189,7 @@ def _catalog_items(
     days = source.fetch_week(config, week_start)
     items = [(day.date, entree.description, entree.category) for day in days for entree in day.entrees]
 
-    if getattr(config, "meal_type", "").lower() != "breakfast" and hasattr(config, "for_breakfast"):
+    if config.meal_type.lower() != "breakfast":
         breakfast_config = config.for_breakfast()
         if breakfast_config.serving_line:
             breakfast_days = source.fetch_week(breakfast_config, week_start)

@@ -42,15 +42,7 @@ def date_key(value: date) -> str:
 
 
 def _is_valid_menu_item(description: str, category: str) -> bool:
-    """Determine whether a menu item description and category should be included.
-
-    Args:
-        description: Cleaned item description string.
-        category: Category string from SchoolCafé.
-
-    Returns:
-        True if the item is non-empty, published, and not an excluded breakfast side; False otherwise.
-    """
+    """Keep published items, excluding breakfast sides."""
     if not description or "not been published" in description.lower():
         return False
     category_upper = category.upper()
@@ -60,15 +52,7 @@ def _is_valid_menu_item(description: str, category: str) -> bool:
 
 
 def _to_menu_item(item_data: Any, fallback_category: str = "") -> MenuItem | None:
-    """Extract and validate a MenuItem from raw dictionary data.
-
-    Args:
-        item_data: Raw item dictionary from SchoolCafé payload.
-        fallback_category: Category name to use if not present in item_data.
-
-    Returns:
-        A validated MenuItem, or None if the item is invalid or excluded.
-    """
+    """Parse one raw SchoolCafe item, or return None when it is invalid or excluded."""
     if not isinstance(item_data, dict):
         return None
     raw_desc = str(item_data.get("MenuItemDescription", "")).strip()
@@ -80,14 +64,7 @@ def _to_menu_item(item_data: Any, fallback_category: str = "") -> MenuItem | Non
 
 
 def extract_items(entries: Any) -> list[MenuItem]:
-    """Flatten either supported SchoolCafe response shape into source Menu items.
-
-    Args:
-        entries: Raw entries list or dict from SchoolCafé JSON response.
-
-    Returns:
-        List of cleaned MenuItem instances with sides excluded for breakfast.
-    """
+    """Flatten either supported SchoolCafe response shape into source Menu items."""
     items: list[MenuItem] = []
     if isinstance(entries, list):
         for entry in entries:

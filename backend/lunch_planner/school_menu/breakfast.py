@@ -38,23 +38,11 @@ def _normalize_staple_text(text: str) -> str:
 
 
 def is_breakfast_staple(text: str, staples: Iterable[str] = DEFAULT_BREAKFAST_STAPLES) -> bool:
-    """Check whether a menu item description matches a known breakfast staple.
-
-    Args:
-        text: The raw or cleaned menu description.
-        staples: The collection of staple item names to compare against.
-
-    Returns:
-        True if the item is recognized as a staple, False otherwise.
-    """
+    """Check whether a menu item description matches a known breakfast staple."""
     if not text:
         return False
     norm_text = _normalize_staple_text(text)
-    for staple in staples:
-        norm_staple = _normalize_staple_text(staple)
-        if norm_text == norm_staple or norm_staple in norm_text:
-            return True
-    return False
+    return any(_normalize_staple_text(staple) in norm_text for staple in staples)
 
 
 def resolve_featured_breakfast_special(
@@ -69,40 +57,18 @@ def resolve_featured_breakfast_special(
     is resolved as the day's special with display overrides applied. If only
     staples are served, a fallback special is returned. If no items are served
     (e.g., non-school days or student holidays), None is returned.
-
-    Args:
-        items: An iterable of breakfast entree descriptions, or None.
-        display: Optional display resolver (MenuItemDisplay or MenuItemDisplayRead).
-        staples: Collection of staples to filter out.
-        fallback: Fallback label when only staples are served.
-
-    Returns:
-        The resolved breakfast special string, or None if no items were provided.
     """
-    if items is None:
-        return None
-
-    item_list = [item for item in items if item and item.strip()]
+    item_list = [item for item in items or () if item and item.strip()]
     if not item_list:
         return None
 
-    non_staples: list[str] = []
-    seen: set[str] = set()
-
-    for item in item_list:
-        cleaned = clean_menu_description(item).strip()
-        if not cleaned:
-            continue
-        if is_breakfast_staple(cleaned, staples=staples):
-            continue
-        cased = cased_menu_item(cleaned)
-        if cased not in seen:
-            seen.add(cased)
-            non_staples.append(cleaned)
-
+    special = next(
+        (
+            cleaned
+            for cleaned in (clean_menu_description(item).strip() for item in item_list)
+            if cleaned and not is_breakfast_staple(cleaned, staples=staples)
+        ),
+        fallback,
+    )
     display_fn = display.display if display is not None else cased_menu_item
-
-    if non_staples:
-        return display_fn(non_staples[0])
-
-    return display_fn(fallback)
+    return display_fn(special)

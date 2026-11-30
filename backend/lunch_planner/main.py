@@ -55,13 +55,10 @@ def _publish_breakfast(db_path: Path, dates: Sequence[date]) -> None:
 
 
 def _default_refresh_factory(database_path: Path) -> MenuCatalogRefresh:
-    try:
-        return default_menu_catalog_refresh(
-            database_path,
-            on_refresh=lambda dates: _publish_breakfast(database_path, dates),
-        )
-    except TypeError:
-        return default_menu_catalog_refresh(database_path)
+    return default_menu_catalog_refresh(
+        database_path,
+        on_refresh=lambda dates: _publish_breakfast(database_path, dates),
+    )
 
 
 app = create_app(

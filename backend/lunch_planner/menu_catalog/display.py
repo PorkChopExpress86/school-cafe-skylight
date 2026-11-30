@@ -46,15 +46,7 @@ TITLE_CASE_EXCEPTIONS: dict[str, str] = {
 
 
 def clean_menu_description(text: str) -> str:
-    """Normalize portion and packaging noise from menu descriptions before casing or storage.
-
-    Args:
-        text: Raw item description string from SchoolCafé.
-
-    Returns:
-        Cleaned item description string with portion sizes, container terms,
-        and packaging noise removed.
-    """
+    """Normalize portion and packaging noise from menu descriptions before casing or storage."""
     if not text:
         return ""
     cleaned = text
