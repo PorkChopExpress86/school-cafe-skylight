@@ -49,5 +49,5 @@ Compose stores SQLite at `data/app.db`; stop `app` before copying or restoring
 that database. `python tests/smoke_test.py` is manual live-data verification,
 not an offline test.
 
-See `CONTEXT.md` for domain terms, `docs/adr/` for accepted decisions, and
+See `GLOSSARY.md` for domain terms, `docs/adr/` for accepted decisions, and
 `DB_SCHEMA.md` for table and persistence ownership.

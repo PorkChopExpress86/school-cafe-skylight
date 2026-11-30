@@ -142,9 +142,10 @@ interface CalendarDayProps {
   picked: number
   totalKids: number
   isToday: boolean
+  breakfast?: string | null
 }
 
-function CalendarDay({ menuDate, availability, kids, kidLabels, selections, picked, totalKids, isToday }: CalendarDayProps) {
+function CalendarDay({ menuDate, availability, kids, kidLabels, selections, picked, totalKids, isToday, breakfast }: CalendarDayProps) {
   const className = `min-h-24 rounded-lg border p-2 transition-colors ${isToday ? "border-amber-400 bg-amber-950/30" : AVAILABILITY_CLASSES[availability]}`
   const content = (
     <>
@@ -152,6 +153,12 @@ function CalendarDay({ menuDate, availability, kids, kidLabels, selections, pick
         <time dateTime={menuDate} className="text-xs font-bold text-slate-300">{Number(menuDate.slice(-2))}</time>
         {totalKids > 0 && <span className="text-[10px] text-slate-500">{picked}/{totalKids} picked</span>}
       </div>
+      {breakfast && (
+        <div className="mt-1 flex items-center gap-1 rounded bg-amber-950/40 px-1.5 py-0.5 text-[10px] text-amber-200 border border-amber-800/30 truncate" title={`Breakfast: ${breakfast}`}>
+          <span className="text-amber-400 font-bold shrink-0">🍳</span>
+          <span className="truncate">{breakfast}</span>
+        </div>
+      )}
       <span className="mt-1 block text-[10px] font-semibold text-slate-500">{AVAILABILITY_LABELS[availability]}</span>
       <div className="mt-2 flex flex-wrap gap-1">
         {kids.map((kid) => <KidMarker key={kid.id} kid={kid} shortLabel={kidLabels[kid.id]} state={selections[kid.id]?.publication_state} />)}
@@ -179,6 +186,7 @@ function CalendarAgendaDay({
   picked,
   totalKids,
   isToday,
+  breakfast,
 }: CalendarDayProps) {
   const isAvailable = availability === "available"
   const dateObj = new Date(`${menuDate}T00:00:00`)
@@ -221,6 +229,13 @@ function CalendarAgendaDay({
           {AVAILABILITY_LABELS[availability]}
         </span>
       </div>
+
+      {breakfast && (
+        <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-amber-950/40 px-2.5 py-1 text-xs text-amber-200 border border-amber-800/30">
+          <span className="font-bold text-amber-400">🍳 Breakfast:</span>
+          <span className="text-slate-200">{breakfast}</span>
+        </div>
+      )}
 
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
@@ -361,6 +376,7 @@ export default function CalendarPage() {
                     picked={picked}
                     totalKids={totalKids}
                     isToday={menuDate === data.today}
+                    breakfast={data.breakfast_specials?.[menuDate]}
                   />
                 )
               })}
@@ -389,6 +405,7 @@ export default function CalendarPage() {
                         picked={picked}
                         totalKids={totalKids}
                         isToday={menuDate === data.today}
+                        breakfast={data.breakfast_specials?.[menuDate]}
                       />
                     )
                   })}

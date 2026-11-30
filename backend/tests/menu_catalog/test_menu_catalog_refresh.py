@@ -20,16 +20,18 @@ CONFIG = SchoolCafeConfig("school-1")
 class _Source:
     def __init__(self, config=CONFIG) -> None:
         self.current_config = config
-        self.fetches: list[date] = []
+        self.fetches: list[tuple[str, date]] = []
         self.error: Exception | None = None
 
     def config(self):
         return self.current_config
 
-    def fetch_week(self, _config, reference):
-        self.fetches.append(reference)
+    def fetch_week(self, config, reference):
+        self.fetches.append((config.meal_type, reference))
         if self.error is not None:
             raise self.error
+        if config.meal_type == "Breakfast":
+            return [DayMenu(reference, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")])]
         return [DayMenu(reference, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])]
 
 
@@ -54,10 +56,14 @@ def test_refresh_collects_all_weeks_before_one_store_and_one_log(monkeypatch, tm
     assert result.status == "refreshed"
     assert result.succeeded is True
     assert source.fetches == [
-        date(2026, 8, 10),
-        date(2026, 8, 17),
-        date(2026, 8, 24),
-        date(2026, 8, 31),
+        ("Lunch", date(2026, 8, 10)),
+        ("Breakfast", date(2026, 8, 10)),
+        ("Lunch", date(2026, 8, 17)),
+        ("Breakfast", date(2026, 8, 17)),
+        ("Lunch", date(2026, 8, 24)),
+        ("Breakfast", date(2026, 8, 24)),
+        ("Lunch", date(2026, 8, 31)),
+        ("Breakfast", date(2026, 8, 31)),
     ]
     assert events == ["store", "log:refreshed"]
 
@@ -128,8 +134,34 @@ def test_schedule_runs_the_same_refresh_workflow_when_due(tmp_path) -> None:
     result = MenuCatalogRefresh(db_path, source).run_if_due(SUNDAY_AT_THREE)
 
     assert result.status == "refreshed"
-    assert len(source.fetches) == menu_catalog_refresh.REFRESH_WEEKS
+    assert len(source.fetches) == menu_catalog_refresh.REFRESH_WEEKS * 2
     assert len(fetch_recent_sync_attempts(db_path)) == 1
+
+
+def test_refresh_stores_and_links_breakfast_items_in_database(tmp_path) -> None:
+    from lunch_planner.menu_catalog.persistence import fetch_menu_items, fetch_unique_menu_items
+
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _Source()
+
+    result = MenuCatalogRefresh(db_path, source).refresh(REFERENCE)
+
+    assert result.status == "refreshed"
+    assert result.items_stored == 8  # 4 weeks * (1 lunch + 1 breakfast)
+
+    items = fetch_menu_items(db_path)
+    categories = {item["category"] for item in items}
+    assert categories == {"LUNCH ENTREE", "BREAKFAST ENTREE"}
+
+    descriptions = {item["description"] for item in items}
+    assert "CHEESE PIZZA" in descriptions
+    assert "FRENCH TOAST STICKS" in descriptions
+
+    unique = fetch_unique_menu_items(db_path)
+    unique_descs = {item["description"]: item["category"] for item in unique}
+    assert unique_descs["CHEESE PIZZA"] == "LUNCH ENTREE"
+    assert unique_descs["FRENCH TOAST STICKS"] == "BREAKFAST ENTREE"
 
 
 def test_schedule_reports_failed_outcomes_and_stops_on_cancellation(monkeypatch, tmp_path) -> None:
@@ -168,3 +200,61 @@ def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsy
 
     assert exit_code == 2
     assert capsys.readouterr().err == "SCHOOL_ID not set\n"
+
+
+def test_refresh_invokes_on_refresh_callback_with_dates(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _Source()
+    refreshed_dates: list[list[date]] = []
+
+    refresh = MenuCatalogRefresh(
+        db_path,
+        source,
+        on_refresh=refreshed_dates.append,
+    )
+    result = refresh.refresh(REFERENCE)
+
+    assert result.succeeded
+    assert len(refreshed_dates) == 1
+    # 4 weeks * 5 days = 20 school dates
+    assert len(refreshed_dates[0]) == 20
+
+
+def test_refresh_triggers_breakfast_publication_via_on_refresh(tmp_path) -> None:
+    from conftest import FakeObj, FakeSkylightClient
+
+    from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
+    from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
+    from lunch_planner.publication.skylight_adapter import PyskylightAdapter
+
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _Source()
+    client = FakeSkylightClient()
+    client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
+
+    publisher = BreakfastPublisher(db_path, adapter_factory=lambda: PyskylightAdapter(client, "frame-1"))
+    refresh = MenuCatalogRefresh(
+        db_path,
+        source,
+        on_refresh=publisher.publish,
+    )
+    result = refresh.refresh(REFERENCE)
+
+    assert result.succeeded
+    breakfast_sittings = [s for s in client.sittings if s.meal_category_id == "cat-breakfast"]
+    assert len(breakfast_sittings) > 0
+    assert all(s.notes == SCHOOL_BREAKFAST_MARKER for s in breakfast_sittings)
+    recipe = client.recipe_by_id(breakfast_sittings[0].meal_recipe_id)
+    assert recipe is not None
+    assert recipe.summary == "French Toast Sticks"
+
+
+def test_sunday_schedule_covers_the_four_upcoming_school_weeks(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+
+    result = MenuCatalogRefresh(db_path, _Source()).run_if_due(SUNDAY_AT_THREE)
+
+    assert result.weeks_covered == ("2026-08-31", "2026-09-07", "2026-09-14", "2026-09-21")

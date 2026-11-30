@@ -20,7 +20,8 @@ export default function AdminPage() {
     return data.items.filter(
       (item) =>
         item.display_description.toLowerCase().includes(normalizedQuery) ||
-        item.description.toLowerCase().includes(normalizedQuery),
+        item.description.toLowerCase().includes(normalizedQuery) ||
+        item.category.toLowerCase().includes(normalizedQuery),
     )
   }, [data?.items, searchQuery])
 

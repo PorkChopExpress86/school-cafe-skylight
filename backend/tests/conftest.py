@@ -80,17 +80,27 @@ class FakeSkylightClient:
         self.recipes.append(recipe)
         return recipe
 
-    def create_sitting(self, frame_id, date, meal_category_id, meal_recipe_id):
+    def create_sitting(self, frame_id, date, meal_category_id, meal_recipe_id, extra=None):
         recipe = self.recipe_by_id(meal_recipe_id)
         if recipe is not None and recipe.summary in self.fail_create_sitting_for:
             raise RuntimeError(f"simulated create_sitting failure for {recipe.summary!r}")
+        notes = (extra or {}).get("notes", "") if extra else ""
         sitting = FakeObj(
             id=self._new_id(),
             meal_category_id=meal_category_id,
             meal_recipe_id=meal_recipe_id,
             dates=[date],
+            notes=notes,
         )
         self.sittings.append(sitting)
+        return sitting
+
+    def update_sitting(self, frame_id, sitting_id, **fields):
+        sitting = next((s for s in self.sittings if str(s.id) == str(sitting_id)), None)
+        if sitting is None:
+            raise RuntimeError(f"Sitting {sitting_id} not found")
+        for k, v in fields.items():
+            setattr(sitting, k, v)
         return sitting
 
     def delete_sitting(self, frame_id, sitting_id, date):
@@ -105,7 +115,13 @@ class FakeSkylightClient:
     def recipe_by_id(self, recipe_id):
         return next((r for r in self.recipes if str(r.id) == str(recipe_id)), None)
 
-    def seed(self, summary: str, category_id: str = "cat-lunch") -> FakeObj:
+    def seed(
+        self,
+        summary: str,
+        category_id: str = "cat-lunch",
+        notes: str = "",
+        menu_date: str = MENU_DATE,
+    ) -> FakeObj:
         """Pre-existing recipe + sitting, as if already on the calendar."""
         recipe = FakeObj(id=self._new_id(), summary=summary)
         self.recipes.append(recipe)
@@ -113,7 +129,8 @@ class FakeSkylightClient:
             id=self._new_id(),
             meal_category_id=category_id,
             meal_recipe_id=recipe.id,
-            dates=[MENU_DATE],
+            dates=[menu_date],
+            notes=notes,
         )
         self.sittings.append(sitting)
         return sitting
