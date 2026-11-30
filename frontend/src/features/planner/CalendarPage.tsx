@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { type Kid, type SchoolMenuAvailability, type SelectionPublicationState } from "./types"
 import { useMonth } from "./usePlannerApi"
@@ -141,9 +142,10 @@ interface CalendarDayProps {
   picked: number
   totalKids: number
   isToday: boolean
+  breakfast?: string | null
 }
 
-function CalendarDay({ menuDate, availability, kids, kidLabels, selections, picked, totalKids, isToday }: CalendarDayProps) {
+function CalendarDay({ menuDate, availability, kids, kidLabels, selections, picked, totalKids, isToday, breakfast }: CalendarDayProps) {
   const className = `min-h-24 rounded-lg border p-2 transition-colors ${isToday ? "border-amber-400 bg-amber-950/30" : AVAILABILITY_CLASSES[availability]}`
   const content = (
     <>
@@ -151,6 +153,12 @@ function CalendarDay({ menuDate, availability, kids, kidLabels, selections, pick
         <time dateTime={menuDate} className="text-xs font-bold text-slate-300">{Number(menuDate.slice(-2))}</time>
         {totalKids > 0 && <span className="text-[10px] text-slate-500">{picked}/{totalKids} picked</span>}
       </div>
+      {breakfast && (
+        <div className="mt-1 flex items-center gap-1 rounded bg-amber-950/40 px-1.5 py-0.5 text-[10px] text-amber-200 border border-amber-800/30 truncate" title={`Breakfast: ${breakfast}`}>
+          <span className="text-amber-400 font-bold shrink-0">🍳</span>
+          <span className="truncate">{breakfast}</span>
+        </div>
+      )}
       <span className="mt-1 block text-[10px] font-semibold text-slate-500">{AVAILABILITY_LABELS[availability]}</span>
       <div className="mt-2 flex flex-wrap gap-1">
         {kids.map((kid) => <KidMarker key={kid.id} kid={kid} shortLabel={kidLabels[kid.id]} state={selections[kid.id]?.publication_state} />)}
@@ -169,8 +177,105 @@ function freshnessLabel(value: string): string {
   return new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
 }
 
+function CalendarAgendaDay({
+  menuDate,
+  availability,
+  kids,
+  kidLabels,
+  selections,
+  picked,
+  totalKids,
+  isToday,
+  breakfast,
+}: CalendarDayProps) {
+  const isAvailable = availability === "available"
+  const dateObj = new Date(`${menuDate}T00:00:00`)
+  const formattedDate = dateObj.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  })
+
+  const content = (
+    <div
+      className={`rounded-xl border p-3.5 transition-colors ${
+        isToday
+          ? "border-amber-400 bg-amber-950/30"
+          : isAvailable
+          ? "border-slate-800 bg-slate-900/90 hover:border-slate-700"
+          : AVAILABILITY_CLASSES[availability]
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <time dateTime={menuDate} className="text-sm font-bold text-slate-200">
+            {formattedDate}
+          </time>
+          {isToday && (
+            <span className="rounded bg-amber-950/80 border border-amber-800/60 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+              Today
+            </span>
+          )}
+        </div>
+        <span
+          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+            isAvailable
+              ? "border-blue-500/70 bg-blue-950/40 text-blue-200"
+              : availability === "non_school"
+              ? "border-slate-800 bg-slate-950/60 text-slate-500"
+              : "border-slate-800 bg-slate-950/80 text-slate-400"
+          }`}
+        >
+          {AVAILABILITY_LABELS[availability]}
+        </span>
+      </div>
+
+      {breakfast && (
+        <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-amber-950/40 px-2.5 py-1 text-xs text-amber-200 border border-amber-800/30">
+          <span className="font-bold text-amber-400">🍳 Breakfast:</span>
+          <span className="text-slate-200">{breakfast}</span>
+        </div>
+      )}
+
+      <div className="mt-2.5 flex items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {kids.map((kid) => (
+            <KidMarker
+              key={kid.id}
+              kid={kid}
+              shortLabel={kidLabels[kid.id]}
+              state={selections[kid.id]?.publication_state}
+            />
+          ))}
+        </div>
+        {totalKids > 0 && isAvailable && (
+          <span className="text-xs text-slate-400">
+            {picked}/{totalKids} picked
+          </span>
+        )}
+      </div>
+    </div>
+  )
+
+  if (isAvailable) {
+    return (
+      <Link to={`/?date=${menuDate}`} aria-label={`Open week of ${menuDate}`} className="block">
+        {content}
+      </Link>
+    )
+  }
+
+  return <article>{content}</article>
+}
+
 export default function CalendarPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const [viewMode, setViewMode] = useState<"grid" | "agenda">(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      return "agenda"
+    }
+    return "grid"
+  })
   const requestedMonth = searchParams.get("month") ?? undefined
   const { data, isLoading, error, refetch } = useMonth(requestedMonth)
 
@@ -202,10 +307,10 @@ export default function CalendarPage() {
     <div className="min-h-screen bg-slate-950 pb-12 text-slate-100">
       <div className="h-1.5 w-full bg-gradient-to-r from-blue-700 via-red-600 to-amber-400" />
       <header className="border-b border-slate-800 bg-slate-900/90 shadow-md backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 md:py-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-red-500">School Lunch Planner</p>
-            <h1 className="text-xl font-extrabold text-white">Lunch calendar</h1>
+            <p className="text-[10px] md:text-xs font-bold uppercase tracking-widest text-red-500">School Lunch Planner</p>
+            <h1 className="text-base md:text-xl font-extrabold text-white">Lunch calendar</h1>
           </div>
           <Link to="/" className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">
             Week planner
@@ -217,47 +322,97 @@ export default function CalendarPage() {
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-bold text-white">{monthLabel(data.month)}</h2>
-            <nav aria-label="Calendar month navigation" className="flex items-center gap-2">
-              <button onClick={() => handleMonthChange(data.prev_month)} className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">
-                Prev month
-              </button>
-              <button onClick={() => handleMonthChange(data.current_month)} className="rounded-lg border border-blue-500 bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500">
-                Today
-              </button>
-              <button onClick={() => handleMonthChange(data.next_month)} className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">
-                Next month
-              </button>
-            </nav>
-          </div>
-          <div aria-describedby="calendar-scroll-help" aria-label="Monthly lunch calendar" className="mt-4 overflow-x-auto pb-1" data-testid="calendar-scroll-region" role="region" tabIndex={0}>
-            <p id="calendar-scroll-help" className="sr-only">Scroll horizontally to view all seven calendar days on smaller screens.</p>
-            <div className="min-w-[42rem]" data-testid="calendar-grid">
-              <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold uppercase tracking-wide text-slate-500">
-                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((weekday) => <span key={weekday}>{weekday}</span>)}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-lg border border-slate-700 bg-slate-800 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  className={`rounded px-2.5 py-1 font-semibold transition-colors ${
+                    viewMode === "grid" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200"
+                  }`}
+                  aria-pressed={viewMode === "grid"}
+                >
+                  Grid
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("agenda")}
+                  className={`rounded px-2.5 py-1 font-semibold transition-colors ${
+                    viewMode === "agenda" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200"
+                  }`}
+                  aria-pressed={viewMode === "agenda"}
+                >
+                  Agenda
+                </button>
               </div>
-              <div className="mt-2 grid grid-cols-7 gap-1">
-                {cells.map(({ menuDate, isCurrentMonth }) => {
-                  if (!isCurrentMonth) return <AdjacentMonthDay key={menuDate} menuDate={menuDate} />
 
-              const selections = data.selections[menuDate] ?? {}
-              const picked = data.day_totals[menuDate] ?? 0
-              return (
-                <CalendarDay
-                  key={menuDate}
-                  menuDate={menuDate}
-                  availability={data.availability[menuDate] ?? "menu_unavailable"}
-                  kids={data.kids}
-                  kidLabels={kidLabels}
-                  selections={selections}
-                  picked={picked}
-                  totalKids={totalKids}
-                  isToday={menuDate === data.today}
-                />
-              )
-                })}
-              </div>
+              <nav aria-label="Calendar month navigation" className="flex items-center gap-1.5 sm:gap-2">
+                <button onClick={() => handleMonthChange(data.prev_month)} className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700">
+                  Prev month
+                </button>
+                <button onClick={() => handleMonthChange(data.current_month)} className="rounded-lg border border-blue-500 bg-blue-600 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-white hover:bg-blue-500">
+                  Today
+                </button>
+                <button onClick={() => handleMonthChange(data.next_month)} className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700">
+                  Next month
+                </button>
+              </nav>
             </div>
           </div>
+
+          {viewMode === "agenda" ? (
+            <div className="mt-4 space-y-2.5" data-testid="calendar-agenda">
+              {monthDates(data.month).map((menuDate) => {
+                const selections = data.selections[menuDate] ?? {}
+                const picked = data.day_totals[menuDate] ?? 0
+                return (
+                  <CalendarAgendaDay
+                    key={menuDate}
+                    menuDate={menuDate}
+                    availability={data.availability[menuDate] ?? "menu_unavailable"}
+                    kids={data.kids}
+                    kidLabels={kidLabels}
+                    selections={selections}
+                    picked={picked}
+                    totalKids={totalKids}
+                    isToday={menuDate === data.today}
+                    breakfast={data.breakfast_specials?.[menuDate]}
+                  />
+                )
+              })}
+            </div>
+          ) : (
+            <div aria-describedby="calendar-scroll-help" aria-label="Monthly lunch calendar" className="mt-4 overflow-x-auto pb-1" data-testid="calendar-scroll-region" role="region" tabIndex={0}>
+              <p id="calendar-scroll-help" className="sr-only">Scroll horizontally to view all seven calendar days on smaller screens.</p>
+              <div className="min-w-[42rem]" data-testid="calendar-grid">
+                <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold uppercase tracking-wide text-slate-500">
+                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((weekday) => <span key={weekday}>{weekday}</span>)}
+                </div>
+                <div className="mt-2 grid grid-cols-7 gap-1">
+                  {cells.map(({ menuDate, isCurrentMonth }) => {
+                    if (!isCurrentMonth) return <AdjacentMonthDay key={menuDate} menuDate={menuDate} />
+
+                    const selections = data.selections[menuDate] ?? {}
+                    const picked = data.day_totals[menuDate] ?? 0
+                    return (
+                      <CalendarDay
+                        key={menuDate}
+                        menuDate={menuDate}
+                        availability={data.availability[menuDate] ?? "menu_unavailable"}
+                        kids={data.kids}
+                        kidLabels={kidLabels}
+                        selections={selections}
+                        picked={picked}
+                        totalKids={totalKids}
+                        isToday={menuDate === data.today}
+                        breakfast={data.breakfast_specials?.[menuDate]}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         {totalKids === 0 && (

@@ -1,15 +1,21 @@
 # SQLite Database Schema — school-cafe-skylight
 
 Reference for reviewing the `app.db` setup. The schema is created by
-`init_db()` in `lunch_planner/persistence/database.py` owns the complete
+`init_db()` in `lunch_planner/persistence/schema.py` owns the complete
 schema and its additive migrations. Initialization is idempotent
 (`CREATE TABLE IF NOT EXISTS`), so the DB self-migrates on startup.
 
 - **File:** `app.db` (SQLite, WAL mode — set once in `init_db`)
-- **Location:** project root, bind-mounted into the container
+- **Location:** Compose bind-mounts `data/app.db`; native development defaults to `backend/app.db`
 - **Not committed:** `app.db`, `app.db-shm`, `app.db-wal` are gitignored
 - **Concurrency:** single-user app; the three-phase send pattern never
   holds a write lock across a network call
+
+## Persistence ownership
+
+Shared `persistence/` owns connection configuration and additive schema
+lifecycle. Feature SQL belongs with `planner/persistence.py`,
+`menu_catalog/persistence.py`, and `publication/persistence.py`.
 
 ## Tables
 
@@ -132,7 +138,7 @@ selection_history.kid_name  ←  kids.name (denormalized, no FK)
 - **Dates:** stored as ISO `YYYY-MM-DD` strings; timestamps as
   `datetime.now().isoformat(timespec="seconds")`.
 - **Sentinel:** `MAKE_AT_HOME = "__MAKE_AT_HOME__"` (module constant in
-  `lunch_planner/persistence/database.py`).
+  `lunch_planner/planner/models.py`).
 - **WAL mode:** set once in `init_db` (`PRAGMA journal_mode = WAL`).
 - **Migrations:** additive only — `CREATE TABLE IF NOT EXISTS` plus
   `PRAGMA table_info` checks (see the `kids.prefix` migration). No

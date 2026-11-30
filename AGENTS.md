@@ -41,4 +41,12 @@ Default canonical labels are used. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context layout: `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+Single-context layout: `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
+<!-- vault-memory:start -->
+## Shared Project Memory
+
+Project memory ID: `school-cafe`.
+
+For substantial work, use the user-level `vault-memory` workflow when available. If this checkout is not mapped to the project ID above, ask once before registering it. At completion, record a concise handoff and update current state. If the workflow is unavailable, continue normally.
+<!-- vault-memory:end -->

@@ -25,7 +25,7 @@ docstring claimed. Consulting a model on `HOT DOG` to improve on
 `str.capitalize()` was pure cost: a blocking subprocess with a 10-second
 timeout, once per item per sync.
 
-The language-model consultation now lives in `menu_casing.py`, whose one
+The language-model consultation now lives in `menu_catalog/casing.py`, whose one
 caller is the admin bulk re-casing pass (`POST /api/admin/llm-case-all`). It
 asks for every item, not a heuristic subset, and pins results as Display
 Overrides for a parent to review or correct. The Display Override table is the

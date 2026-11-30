@@ -2,7 +2,7 @@
 
 import type { PropsWithChildren } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import CalendarPage from "./CalendarPage"
@@ -28,6 +28,7 @@ const MONTH_RESPONSE = {
   current_month: "2026-08",
   availability: { "2026-08-12": "available", "2026-08-13": "menu_unavailable", "2026-08-15": "non_school" },
   menu_catalog_freshness: "2026-08-10T03:00:00",
+  breakfast_specials: { "2026-08-12": "French Toast Sticks" },
 }
 
 afterEach(() => {
@@ -235,5 +236,146 @@ describe("Month Planner Readback calendar", () => {
 
     await screen.findByRole("link", { name: "Calendar" })
     expect(fetchMock).toHaveBeenCalledWith("/api/week?date=2026-08-12", expect.any(Object))
+  })
+
+  it("shows an optimistic checkmark immediately and displays a toast if selection fails", async () => {
+    const weekData = {
+      week: [
+        {
+          date: "2026-08-12",
+          weekday: "Wednesday",
+          entrees: ["Cheese Pizza", "Chicken Tenders"],
+        },
+      ],
+      kids: [{ id: 1, name: "Parker", color: "#3B82F6", prefix: "P-" }],
+      selections: {},
+      day_totals: { "2026-08-12": 0 },
+      day_sent: { "2026-08-12": 0 },
+      history: [],
+      ref: "2026-08-12",
+      prev_week: "2026-08-05",
+      next_week: "2026-08-19",
+      today: "2026-08-12",
+      school_cfg: null,
+      skylight_cfg: null,
+      menu_error: null,
+    }
+
+    let rejectSelect: (reason?: unknown) => void = () => {}
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const path = typeof input === "string" ? input : input.toString()
+      if (path.startsWith("/api/week")) {
+        return new Response(JSON.stringify(weekData), { headers: { "Content-Type": "application/json" } })
+      }
+      if (path === "/api/select") {
+        return new Promise<Response>((_, reject) => {
+          rejectSelect = () => reject(new Error("Network failed"))
+        })
+      }
+      return new Response("Not found", { status: 404 })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderWeekPage("/?date=2026-08-12")
+
+    const button = await screen.findByRole("button", { name: "Parker will eat Cheese Pizza" })
+    expect(button.textContent).toBe("·")
+
+    fireEvent.click(button)
+
+    // Optimistic checkmark appears immediately while request is in flight
+    await waitFor(() => expect(button.textContent).toBe("✓"))
+
+    // The in-flight request fails
+    act(() => {
+      rejectSelect()
+    })
+
+    // Once the select request fails, the toast notification appears and the checkmark reverts
+    expect((await screen.findByRole("status")).textContent).toContain("Failed to save selection for 2026-08-12. Reverting.")
+    await waitFor(() => expect(button.textContent).toBe("·"))
+
+    // Parent can dismiss the toast
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }))
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+
+  it("supports switching to a mobile vertical agenda list view", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(MONTH_RESPONSE), { headers: { "Content-Type": "application/json" } })),
+    )
+
+    renderCalendarPage()
+
+    await screen.findByText("August 2026")
+    expect(screen.getByTestId("calendar-grid")).toBeTruthy()
+
+    // Switch to Agenda view
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }))
+    expect(await screen.findByTestId("calendar-agenda")).toBeTruthy()
+    expect(screen.queryByTestId("calendar-grid")).toBeNull()
+
+    // Switch back to Grid view
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }))
+    expect(await screen.findByTestId("calendar-grid")).toBeTruthy()
+    expect(screen.queryByTestId("calendar-agenda")).toBeNull()
+  })
+
+  it("displays the featured breakfast special in calendar day cards and agenda items", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(MONTH_RESPONSE), { headers: { "Content-Type": "application/json" } })),
+    )
+
+    renderCalendarPage()
+
+    // Found in grid view
+    const specialBadges = await screen.findAllByText("French Toast Sticks")
+    expect(specialBadges.length).toBeGreaterThan(0)
+
+    // Switch to Agenda view and verify breakfast item is displayed there too
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }))
+    expect(await screen.findByText("🍳 Breakfast:")).toBeTruthy()
+    expect(screen.getAllByText("French Toast Sticks").length).toBeGreaterThan(0)
+  })
+
+  it("displays the featured breakfast special banner in week view", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({
+        week: [
+          {
+            date: "2026-08-10",
+            weekday: "Monday",
+            entrees: ["Cheese Pizza"],
+            breakfast: "Warm French Toast Sticks",
+          },
+          {
+            date: "2026-08-11",
+            weekday: "Tuesday",
+            entrees: ["Turkey Hot Dog"],
+            breakfast: null,
+          },
+        ],
+        kids: [{ id: 1, name: "Parker", color: "#3B82F6", prefix: "P-" }],
+        selections: {},
+        day_totals: {},
+        day_sent: {},
+        history: [],
+        ref: "2026-08-10",
+        prev_week: "2026-08-03",
+        next_week: "2026-08-17",
+        today: "2026-08-10",
+        school_cfg: null,
+        skylight_cfg: null,
+        menu_error: null,
+      }), { headers: { "Content-Type": "application/json" } })),
+    )
+
+    renderWeekPage("/?date=2026-08-10")
+
+    expect(await screen.findByText("Warm French Toast Sticks")).toBeTruthy()
+    expect(screen.getByText("Breakfast Special")).toBeTruthy()
   })
 })

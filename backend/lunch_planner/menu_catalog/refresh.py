@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -11,7 +11,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from lunch_planner.menu_catalog import persistence as db
-from lunch_planner.school_menu.models import SchoolCafeConfig
+from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
 
 REFRESH_WEEKS = 4
@@ -51,9 +51,15 @@ class MenuCatalogRefreshResult:
 class MenuCatalogRefresh:
     """Own configuration, acquisition, persistence, logging, scheduling, and outcomes."""
 
-    def __init__(self, db_path: Path, source: SchoolMenuSource) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        source: SchoolMenuSource,
+        on_refresh: Callable[[Sequence[date]], None] | None = None,
+    ) -> None:
         self._db_path = db_path
         self._source = source
+        self._on_refresh = on_refresh
 
     def refresh(
         self,
@@ -88,6 +94,12 @@ class MenuCatalogRefresh:
                 (week_start, _catalog_items(self._source, config, week_start)) for week_start in week_starts
             ]
             total_stored = db.store_menu_items(fetched_weeks, self._db_path)
+            if self._on_refresh is not None:
+                try:
+                    refresh_dates = [d for ws in week_starts for d in get_week_dates(ws)]
+                    self._on_refresh(refresh_dates)
+                except Exception:  # noqa: BLE001
+                    pass
             result = MenuCatalogRefreshResult(
                 attempted_at,
                 "refreshed",
@@ -164,7 +176,8 @@ class MenuCatalogRefresh:
 
 
 def _week_starts(reference: date) -> list[date]:
-    first_week_start = reference - timedelta(days=reference.weekday())
+    weekday = reference.weekday()
+    first_week_start = reference + timedelta(days=7 - weekday if weekday >= 5 else -weekday)
     return [first_week_start + timedelta(days=week_offset * 7) for week_offset in range(REFRESH_WEEKS)]
 
 
@@ -174,9 +187,23 @@ def _catalog_items(
     week_start: date,
 ) -> list[tuple[date, str, str]]:
     days = source.fetch_week(config, week_start)
-    return [(day.date, entree.description, entree.category) for day in days for entree in day.entrees]
+    items = [(day.date, entree.description, entree.category) for day in days for entree in day.entrees]
+
+    if config.meal_type.lower() != "breakfast":
+        breakfast_config = config.for_breakfast()
+        if breakfast_config.serving_line:
+            breakfast_days = source.fetch_week(breakfast_config, week_start)
+            items.extend(
+                (day.date, entree.description, entree.category)
+                for day in breakfast_days
+                for entree in day.entrees
+            )
+    return items
 
 
-def default_menu_catalog_refresh(db_path: Path) -> MenuCatalogRefresh:
+def default_menu_catalog_refresh(
+    db_path: Path,
+    on_refresh: Callable[[Sequence[date]], None] | None = None,
+) -> MenuCatalogRefresh:
     """Create the production Menu Catalog Refresh module."""
-    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource())
+    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource(), on_refresh=on_refresh)

@@ -20,7 +20,8 @@ export default function AdminPage() {
     return data.items.filter(
       (item) =>
         item.display_description.toLowerCase().includes(normalizedQuery) ||
-        item.description.toLowerCase().includes(normalizedQuery),
+        item.description.toLowerCase().includes(normalizedQuery) ||
+        item.category.toLowerCase().includes(normalizedQuery),
     )
   }, [data?.items, searchQuery])
 
@@ -32,18 +33,18 @@ export default function AdminPage() {
       <div className="h-1.5 w-full bg-gradient-to-r from-blue-700 via-red-600 to-amber-400"></div>
 
       <header className="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md shadow-md">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
+        <div className="max-w-5xl mx-auto px-4 py-3 sm:py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-900 to-red-900 border border-red-500/30 flex items-center justify-center text-amber-400 text-lg font-bold shadow-inner">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-900 to-red-900 border border-red-500/30 flex items-center justify-center text-amber-400 text-base sm:text-lg font-bold shadow-inner">
               ⚙️
             </div>
             <div>
-              <h1 className="text-lg font-extrabold text-white tracking-tight">Menu Sync Admin</h1>
+              <h1 className="text-base sm:text-lg font-extrabold text-white tracking-tight">Menu Sync Admin</h1>
               <p className="text-xs text-slate-400">Elementary School • School Menu</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Link
               to="/"
               className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 transition-all shadow-sm"
@@ -53,7 +54,7 @@ export default function AdminPage() {
             <button
               onClick={() => llmCasingMutation.mutate()}
               disabled={llmCasingMutation.isPending}
-              className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white border border-blue-500/30 transition-all shadow-sm active:scale-95 disabled:opacity-50 flex items-center gap-1.5"
+              className="flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white border border-blue-500/30 transition-all shadow-sm active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {llmCasingMutation.isPending ? (
                 <>
@@ -70,7 +71,7 @@ export default function AdminPage() {
             <button
               onClick={() => syncMutation.mutate()}
               disabled={syncMutation.isPending}
-              className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white border border-red-500/30 transition-all shadow-sm active:scale-95 disabled:opacity-50"
+              className="flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white border border-red-500/30 transition-all shadow-sm active:scale-95 disabled:opacity-50"
             >
               {syncMutation.isPending ? "Syncing..." : "Sync now"}
             </button>

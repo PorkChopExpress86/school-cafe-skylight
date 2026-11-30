@@ -27,12 +27,16 @@ class SkylightRecipe:
     summary: str
 
 
+SCHOOL_BREAKFAST_MARKER: str = "[School Breakfast]"
+
+
 @dataclass(frozen=True)
 class SkylightSitting:
     """Sitting fields Meal-plan Publication owns after adapter translation."""
 
     id: str
     meal_recipe_id: str
+    notes: str = ""
 
 
 @dataclass(frozen=True)

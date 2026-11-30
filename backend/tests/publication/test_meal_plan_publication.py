@@ -21,6 +21,7 @@ class _StoredSitting:
     menu_date: str
     meal_category_id: str
     meal_recipe_id: str
+    notes: str = ""
 
 
 class InMemorySkylightAdapter:
@@ -43,6 +44,9 @@ class InMemorySkylightAdapter:
             raise RuntimeError("simulated category discovery failure")
         return "cat-lunch"
 
+    def resolve_breakfast_category_id(self) -> str:
+        return "cat-breakfast"
+
     def list_recipes(self) -> list[SkylightRecipe]:
         if self.fail_recipe_discovery:
             raise RuntimeError("simulated recipe discovery failure")
@@ -54,9 +58,16 @@ class InMemorySkylightAdapter:
         if menu_date in self.fail_list_dates:
             raise RuntimeError("simulated discovery failure")
         return [
-            SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id)
+            SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id, notes=sitting.notes)
             for sitting in self.sittings
-            if sitting.menu_date == menu_date
+            if sitting.menu_date == menu_date and sitting.meal_category_id == "cat-lunch"
+        ]
+
+    def list_breakfast_sittings(self, menu_date: str, _breakfast_id: str) -> list[SkylightSitting]:
+        return [
+            SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id, notes=sitting.notes)
+            for sitting in self.sittings
+            if sitting.menu_date == menu_date and sitting.meal_category_id == "cat-breakfast"
         ]
 
     def delete_sitting(self, sitting_id: str, menu_date: str) -> None:
@@ -68,7 +79,7 @@ class InMemorySkylightAdapter:
             if not (sitting.id == sitting_id and sitting.menu_date == menu_date)
         ]
 
-    def create_recipe(self, summary: str, description: str, lunch_id: str) -> SkylightRecipe:
+    def create_recipe(self, summary: str, description: str, category_id: str) -> SkylightRecipe:
         if summary in self.fail_create_recipe_summaries:
             raise RuntimeError("simulated recipe failure")
         recipe = SkylightRecipe(
@@ -78,18 +89,44 @@ class InMemorySkylightAdapter:
         self.recipes.append(recipe)
         return recipe
 
-    def create_sitting(self, menu_date: str, lunch_id: str, recipe_id: str) -> SkylightSitting:
+    def create_sitting(
+        self,
+        menu_date: str,
+        category_id: str,
+        recipe_id: str,
+        notes: str = "",
+    ) -> SkylightSitting:
         recipe = next(recipe for recipe in self.recipes if recipe.id == recipe_id)
         if recipe.summary in self.fail_create_sitting_summaries:
             raise RuntimeError("simulated sitting failure")
         sitting = _StoredSitting(
             id=f"sitting-{len(self.sittings) + 1}",
             menu_date=menu_date,
-            meal_category_id=lunch_id,
+            meal_category_id=category_id,
             meal_recipe_id=recipe_id,
+            notes=notes,
         )
         self.sittings.append(sitting)
-        return SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id)
+        return SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id, notes=sitting.notes)
+
+    def update_sitting(
+        self,
+        sitting_id: str,
+        menu_date: str,
+        recipe_id: str,
+        notes: str = "",
+    ) -> SkylightSitting:
+        sitting = next(s for s in self.sittings if s.id == sitting_id)
+        self.sittings = [s for s in self.sittings if s.id != sitting_id]
+        updated = _StoredSitting(
+            id=sitting.id,
+            menu_date=menu_date,
+            meal_category_id=sitting.meal_category_id,
+            meal_recipe_id=recipe_id,
+            notes=notes or sitting.notes,
+        )
+        self.sittings.append(updated)
+        return SkylightSitting(id=updated.id, meal_recipe_id=updated.meal_recipe_id, notes=updated.notes)
 
     def close(self) -> None:
         self.closed = True
@@ -468,3 +505,33 @@ def test_kid_creation_failure_produces_a_partial_date_outcome(tmp_path):
         ("Kylee", "failed", "recipe_creation"),
     ]
     assert skylight.summaries() == ["P- Cheese Pizza"]
+
+
+def test_publication_reasserts_school_breakfast_for_requested_dates(tmp_path):
+    from lunch_planner.menu_catalog import persistence as catalog_db
+    from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
+
+    db_path = tmp_path / "publication.db"
+    init_db(db_path)
+    d = date(2026, 8, 24)
+    catalog_items = [(d, "FRENCH TOAST STICKS", "BREAKFAST ENTREE")]
+    catalog_db.store_menu_items([(d, catalog_items)], db_path)
+
+    with get_db(db_path) as conn:
+        parker_id = conn.execute("SELECT id FROM kids WHERE name = 'Parker'").fetchone()["id"]
+        conn.execute(
+            "INSERT INTO selections (kid_id, menu_date, selection) VALUES (?, ?, ?)",
+            (parker_id, "2026-08-24", "Cheese Pizza"),
+        )
+        conn.commit()
+
+    skylight = InMemorySkylightAdapter()
+    publisher = MealPlanPublisher(db_path, lambda: skylight)
+
+    result = publisher.publish([d])
+
+    assert result.date_outcomes[0].status == "published"
+    assert skylight.summaries() == ["French Toast Sticks", "P- Cheese Pizza"]
+    breakfast_sittings = [s for s in skylight.sittings if s.meal_category_id == "cat-breakfast"]
+    assert len(breakfast_sittings) == 1
+    assert breakfast_sittings[0].notes == SCHOOL_BREAKFAST_MARKER

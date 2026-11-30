@@ -15,7 +15,11 @@ function selectionLabel(value: string): string {
   return value === MAKE_AT_HOME ? "Make at home" : value
 }
 
-export default function HistoryPanel({ history }: { history: HistoryItem[] }) {
+interface HistoryPanelProps {
+  history: HistoryItem[]
+}
+
+export default function HistoryPanel({ history }: HistoryPanelProps) {
   return (
     <div className="mt-8 bg-slate-900 rounded-xl shadow-lg border border-slate-800 overflow-hidden">
       <div className="px-5 py-3.5 bg-slate-850 border-b border-slate-800 flex items-center justify-between">
@@ -35,7 +39,7 @@ export default function HistoryPanel({ history }: { history: HistoryItem[] }) {
       ) : (
         <div className="divide-y divide-slate-800/60 max-h-80 overflow-y-auto">
           {history.map((item) => (
-            <div key={item.id} className="px-5 py-2.5 flex items-center justify-between text-xs hover:bg-slate-800/40 transition-colors">
+            <div key={item.id} className="px-4 py-2.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs hover:bg-slate-800/40 transition-colors">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider border ${

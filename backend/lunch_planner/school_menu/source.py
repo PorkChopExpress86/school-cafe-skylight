@@ -59,4 +59,8 @@ def load_school_menu_config() -> SchoolCafeConfig | None:
         serving_line=os.environ.get("SCHOOL_SERVING_LINE", "TD Lunch Elementary").strip() or "TD Lunch Elementary",
         meal_type=os.environ.get("SCHOOL_MEAL_TYPE", "Lunch").strip() or "Lunch",
         grade=os.environ.get("SCHOOL_GRADE", "02").strip() or "02",
+        breakfast_serving_line=(
+            os.environ.get("SCHOOL_CAFE_BREAKFAST_SERVING_LINE", "").strip()
+            or "Breakfast - ELE"
+        ),
     )

@@ -8,6 +8,7 @@ import urllib.request
 from datetime import date
 from typing import Any
 
+from lunch_planner.menu_catalog.display import clean_menu_description
 from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig, get_week_dates
 
 BASE_URL = "https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitemsByGrade"
@@ -40,25 +41,45 @@ def date_key(value: date) -> str:
     return f"{value.month}/{value.day}/{value.year}"
 
 
+def _is_valid_menu_item(description: str, category: str) -> bool:
+    """Keep published items, excluding breakfast sides."""
+    if not description or "not been published" in description.lower():
+        return False
+    category_upper = category.upper()
+    if "BREAKFAST" in category_upper and category_upper != "BREAKFAST ENTREE":
+        return False
+    return True
+
+
+def _to_menu_item(item_data: Any, fallback_category: str = "") -> MenuItem | None:
+    """Parse one raw SchoolCafe item, or return None when it is invalid or excluded."""
+    if not isinstance(item_data, dict):
+        return None
+    raw_desc = str(item_data.get("MenuItemDescription", "")).strip()
+    description = clean_menu_description(raw_desc)
+    category = str(item_data.get("Category", fallback_category)).strip()
+    if not _is_valid_menu_item(description, category):
+        return None
+    return MenuItem(description=description, category=category)
+
+
 def extract_items(entries: Any) -> list[MenuItem]:
     """Flatten either supported SchoolCafe response shape into source Menu items."""
     items: list[MenuItem] = []
     if isinstance(entries, list):
-        for item in entries:
-            if isinstance(item, dict):
-                description = str(item.get("MenuItemDescription", "")).strip()
-                category = str(item.get("Category", "")).strip()
-                if description and "not been published" not in description.lower():
-                    items.append(MenuItem(description=description, category=category))
+        for entry in entries:
+            item = _to_menu_item(entry)
+            if item is not None:
+                items.append(item)
     elif isinstance(entries, dict):
         for category, section_items in entries.items():
             if not isinstance(section_items, list):
                 continue
-            for item in section_items:
-                if isinstance(item, dict):
-                    description = str(item.get("MenuItemDescription", "")).strip()
-                    if description and "not been published" not in description.lower():
-                        items.append(MenuItem(description=description, category=category))
+            category_str = str(category).strip()
+            for entry in section_items:
+                item = _to_menu_item(entry, fallback_category=category_str)
+                if item is not None:
+                    items.append(item)
     return items
 
 

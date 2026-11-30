@@ -50,32 +50,66 @@ export default function WeekPage() {
 
       {/* Main Header / Banner */}
       <header className="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md shadow-md">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-900 to-red-900 border border-red-500/30 flex items-center justify-center shadow-inner text-amber-400 text-xl font-bold">
-              ⭐️
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold tracking-widest text-red-500 uppercase px-2 py-0.5 bg-red-950/60 border border-red-800/40 rounded">
-                  Elementary School
-                </span>
-                <span className="text-xs text-slate-400 font-mono">School Menu</span>
+        <div className="max-w-5xl mx-auto px-4 py-3 md:py-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 md:w-11 md:h-11 rounded-xl bg-gradient-to-br from-blue-900 to-red-900 border border-red-500/30 flex items-center justify-center shadow-inner text-amber-400 text-lg md:text-xl font-bold">
+                ⭐️
               </div>
-              <h1 className="text-xl font-extrabold text-white tracking-tight mt-0.5">
-                School Lunch Planner
-              </h1>
+              <div>
+                <div className="flex items-center gap-1.5 md:gap-2">
+                  <span className="text-[10px] md:text-[11px] font-bold tracking-widest text-red-500 uppercase px-1.5 py-0.5 bg-red-950/60 border border-red-800/40 rounded">
+                    Elementary School
+                  </span>
+                  <span className="text-xs text-slate-400 font-mono hidden sm:inline">School Menu</span>
+                </div>
+                <h1 className="text-base md:text-xl font-extrabold text-white tracking-tight mt-0.5">
+                  School Lunch Planner
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link
+                to={`/calendar?month=${encodeURIComponent(data.ref.slice(0, 7))}`}
+                className="px-2.5 py-1.5 md:px-3 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
+              >
+                Calendar
+              </Link>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between md:justify-end gap-3">
-            <span className="text-xs text-slate-400 hidden lg:inline font-medium">
-              Week of <strong className="text-slate-200">{weekStartLabel}</strong>
-            </span>
+          <div className="mt-2.5 pt-2.5 md:mt-3 md:pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center justify-between sm:justify-start gap-2">
+              <span className="text-xs text-slate-400 font-medium">
+                Week of <strong className="text-slate-200">{weekStartLabel}</strong>
+              </span>
+              <nav aria-label="Week navigation" className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setDate(data.prev_week)}
+                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
+                >
+                  &larr; Prev
+                </button>
+                <button
+                  onClick={() => setDate(undefined)}
+                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-600 border border-blue-500 text-white hover:bg-blue-500 transition-all shadow-sm active:scale-95"
+                >
+                  This week
+                </button>
+                <button
+                  onClick={() => setDate(data.next_week)}
+                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
+                >
+                  Next &rarr;
+                </button>
+              </nav>
+            </div>
+
             <button
               onClick={() => interaction.week.onPublication(data.ref)}
               disabled={interaction.week.isPublishing}
-              className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white border border-red-500/40 shadow-sm active:scale-95 disabled:opacity-50 flex items-center gap-1.5"
+              className="w-full sm:w-auto px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white border border-red-500/40 shadow-sm active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {interaction.week.isPublishing ? (
                 <>
@@ -89,32 +123,6 @@ export default function WeekPage() {
                 </>
               )}
             </button>
-            <nav className="flex items-center gap-2">
-              <Link
-                to={`/calendar?month=${encodeURIComponent(data.ref.slice(0, 7))}`}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
-              >
-                Calendar
-              </Link>
-              <button
-                onClick={() => setDate(data.prev_week)}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
-              >
-                &larr; Prev
-              </button>
-              <button
-                onClick={() => setDate(undefined)}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 border border-blue-500 text-white hover:bg-blue-500 transition-all shadow-sm active:scale-95"
-              >
-                This week
-              </button>
-              <button
-                onClick={() => setDate(data.next_week)}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
-              >
-                Next &rarr;
-              </button>
-            </nav>
           </div>
         </div>
       </header>
@@ -191,6 +199,27 @@ export default function WeekPage() {
           </div>
         </footer>
       </main>
+
+      {interaction.toast && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 z-50 sm:max-w-sm p-4 bg-red-950/95 text-red-200 border border-red-800 rounded-xl shadow-2xl backdrop-blur flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="text-base">⚠️</span>
+            <span className="text-xs font-medium text-red-100">{interaction.toast.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={interaction.dismissToast}
+            className="text-red-400 hover:text-red-100 text-xs font-bold px-2 py-1 rounded hover:bg-red-900/60 transition-colors"
+            aria-label="Dismiss notification"
+          >
+            ✕
+          </button>
+        </aside>
+      )}
     </div>
   )
 }

@@ -137,6 +137,31 @@ def fetch_menu_dates(start_date: str, end_date: str, db_path: Path | None = None
     return {row["menu_date"] for row in rows}
 
 
+def fetch_breakfast_items_for_dates(
+    dates: list[str], db_path: Path | None = None
+) -> dict[str, list[str]]:
+    """Return {menu_date: [description, ...]} for breakfast items on the requested dates."""
+    if not dates:
+        return {}
+    target_path = db_path if db_path is not None else DEFAULT_DB_PATH
+    placeholders = ",".join("?" for _ in dates)
+    with get_db(target_path) as conn:
+        rows = conn.execute(
+            f"""
+            SELECT menu_date, description
+            FROM menu_items
+            WHERE menu_date IN ({placeholders})
+              AND UPPER(category) LIKE '%BREAKFAST%'
+            ORDER BY menu_date, description
+            """,
+            dates,
+        ).fetchall()
+    result: dict[str, list[str]] = {d: [] for d in dates}
+    for row in rows:
+        result.setdefault(row["menu_date"], []).append(row["description"])
+    return result
+
+
 def fetch_last_successful_sync(db_path: Path | None = None) -> str | None:
     """Return the most recent successful Menu Catalog Refresh time, if any."""
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH

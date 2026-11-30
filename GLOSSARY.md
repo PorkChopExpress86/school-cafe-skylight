@@ -91,9 +91,21 @@ The typed Status and Phase vocabulary produced by Meal-plan Publication and
 projected once into the stable planner response vocabulary.
 _Avoid_: Send result string, response normalization
 
-**Owned Skylight Sitting**:
+**Owned Skylight Lunch Sitting**:
 A Skylight Lunch entry managed by this planner for a Kid and date. Other family meal-plan entries are not owned by the planner.
-_Avoid_: Existing sitting, calendar item
+_Avoid_: Existing sitting, calendar item, lunch entry
+
+**Owned Skylight Breakfast Sitting**:
+A Skylight Breakfast entry managed by this planner for a school date representing the school's breakfast offerings.
+_Avoid_: Kid breakfast, morning entry
+
+**Breakfast Menu**:
+The School Menu Source breakfast choices for a School Date.
+_Avoid_: Morning menu, breakfast list
+
+**Breakfast Publication**:
+The one-way replacement of Owned Skylight Breakfast Sittings for requested dates from cleaned School Menu Source breakfast choices.
+_Avoid_: Breakfast sync, morning upload
 
 **Display Text**:
 The text a human sees for a stored menu description: an active Display Override on the raw text, else the cased text, else an Override on the cased text. One rule, resolved in one place, so the entree a Kid picked and the Skylight recipe summary written for it cannot disagree.

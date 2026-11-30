@@ -12,7 +12,9 @@ token.json
 __pycache__/
 *.py[cod]
 *.egg-info/
+.venv
 .venv/
+backend/.venv
 venv/
 .pytest_cache/
 .mypy_cache/
@@ -43,3 +45,7 @@ backend/app.db-shm
 backend/app.db-wal
 data/*
 !data/README.md
+
+# Agent checkpoint state
+.agents/checkpoint_*.json
+GEMINI.md
