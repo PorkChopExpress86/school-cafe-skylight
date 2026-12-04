@@ -9,7 +9,11 @@ import pytest
 from in_memory_skylight import InMemorySkylightAdapter, StoredSitting
 
 from lunch_planner.publication import breakfast_publisher
-from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublisher
+from lunch_planner.publication.breakfast_publisher import (
+    BreakfastDateOutcome,
+    BreakfastPublicationSummary,
+    BreakfastPublisher,
+)
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Special, Unknown
 
@@ -61,7 +65,8 @@ def test_special_publishes_owned_breakfast_sitting_beside_family_entries(monkeyp
 
 
 def test_special_replaces_changed_owned_sitting_and_removes_duplicates(monkeypatch, tmp_path: Path, skylight):
-    skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    family_sitting = skylight.seed("Grandma's Waffles", MENU_DATE, meal="Breakfast", notes="Family breakfast")
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
     skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
 
     outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
@@ -69,6 +74,42 @@ def test_special_replaces_changed_owned_sitting_and_removes_duplicates(monkeypat
     assert outcome.status == "updated"
     [sitting] = _owned(skylight)
     assert sitting.id == outcome.sitting_id
+    assert sitting.id != old.id
+    assert skylight.summary_of(sitting) == "Breakfast Taco"
+    assert family_sitting in skylight.sittings
+
+
+def test_failed_replacement_create_keeps_old_sitting_and_reports_failed(monkeypatch, tmp_path: Path, skylight):
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    skylight.fail("create_sitting")
+
+    outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+
+    assert outcome.status == "failed"
+    assert "simulated create_sitting failure" in (outcome.message or "")
+    summary = BreakfastPublicationSummary.of([outcome])
+    assert summary.failed == 1
+    assert "simulated create_sitting failure" in (summary.first_error or "")
+    assert _owned(skylight) == [old]
+
+
+def test_failed_delete_of_replaced_sitting_leaves_duplicate_that_next_run_removes(
+    monkeypatch, tmp_path: Path, skylight
+):
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    skylight.fail("delete_sitting", old.id)
+
+    first = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+
+    assert first.status == "updated"
+    assert sorted(skylight.summary_of(s) for s in _owned(skylight)) == ["Breakfast Taco", "Old Breakfast Item"]
+
+    skylight.recover("delete_sitting", old.id)
+    second = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+
+    assert second.status == "updated"
+    [sitting] = _owned(skylight)
+    assert sitting.id == first.sitting_id == second.sitting_id
     assert skylight.summary_of(sitting) == "Breakfast Taco"
 
 

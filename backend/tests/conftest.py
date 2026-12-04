@@ -96,14 +96,6 @@ class FakeSkylightClient:
         self.sittings.append(sitting)
         return sitting
 
-    def update_sitting(self, frame_id, sitting_id, **fields):
-        sitting = next((s for s in self.sittings if str(s.id) == str(sitting_id)), None)
-        if sitting is None:
-            raise RuntimeError(f"Sitting {sitting_id} not found")
-        for k, v in fields.items():
-            setattr(sitting, k, v)
-        return sitting
-
     def delete_sitting(self, frame_id, sitting_id, date):
         self.deleted_ids.append(str(sitting_id))
         self.sittings = [s for s in self.sittings if str(s.id) != str(sitting_id)]

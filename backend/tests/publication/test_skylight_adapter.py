@@ -41,10 +41,3 @@ def test_adapter_resolves_breakfast_category_and_captures_notes():
         notes="[School Breakfast]",
     )
     assert adapter.list_breakfast_sittings(MENU_DATE, "cat-breakfast") == [sitting]
-
-    new_recipe = adapter.create_recipe("Pancakes", "", "cat-breakfast")
-    updated = adapter.update_sitting(
-        sitting.id, MENU_DATE, recipe_id=new_recipe.id, notes="[School Breakfast]"
-    )
-    assert updated.meal_recipe_id == new_recipe.id
-    assert updated.notes == "[School Breakfast]"
