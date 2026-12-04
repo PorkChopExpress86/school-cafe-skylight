@@ -96,14 +96,6 @@ class FakeSkylightClient:
         self.sittings.append(sitting)
         return sitting
 
-    def update_sitting(self, frame_id, sitting_id, **fields):
-        sitting = next((s for s in self.sittings if str(s.id) == str(sitting_id)), None)
-        if sitting is None:
-            raise RuntimeError(f"Sitting {sitting_id} not found")
-        for k, v in fields.items():
-            setattr(sitting, k, v)
-        return sitting
-
     def delete_sitting(self, frame_id, sitting_id, date):
         self.deleted_ids.append(str(sitting_id))
         self.sittings = [s for s in self.sittings if str(s.id) != str(sitting_id)]
@@ -120,7 +112,6 @@ class FakeSkylightClient:
         self,
         summary: str,
         category_id: str = "cat-lunch",
-        notes: str = "",
         menu_date: str = MENU_DATE,
     ) -> FakeObj:
         """Pre-existing recipe + sitting, as if already on the calendar."""
@@ -131,7 +122,7 @@ class FakeSkylightClient:
             meal_category_id=category_id,
             meal_recipe_id=recipe.id,
             dates=[menu_date],
-            notes=notes,
+            notes="",
         )
         self.sittings.append(sitting)
         return sitting

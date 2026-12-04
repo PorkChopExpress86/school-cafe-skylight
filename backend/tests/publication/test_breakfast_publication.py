@@ -6,28 +6,29 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from conftest import FakeObj, FakeSkylightClient
+from in_memory_skylight import InMemorySkylightAdapter, StoredSitting
 
 from lunch_planner.publication import breakfast_publisher
-from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublisher
+from lunch_planner.publication.breakfast_publisher import (
+    BreakfastDateOutcome,
+    BreakfastPublicationSummary,
+    BreakfastPublisher,
+)
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
-from lunch_planner.publication.skylight_adapter import PyskylightAdapter
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Special, Unknown
 
 MENU_DATE = "2026-08-12"
 
 
 @pytest.fixture
-def client() -> FakeSkylightClient:
-    client = FakeSkylightClient()
-    client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
-    return client
+def skylight() -> InMemorySkylightAdapter:
+    return InMemorySkylightAdapter()
 
 
 def _publish(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    client: FakeSkylightClient,
+    skylight: InMemorySkylightAdapter,
     result: BreakfastSpecialResult,
 ) -> BreakfastDateOutcome:
     db_path = tmp_path / "app.db"
@@ -38,81 +39,134 @@ def _publish(
         return dict.fromkeys(dates, result)
 
     monkeypatch.setattr(breakfast_publisher, "read_breakfast_specials", read_breakfast_specials)
-    publisher = BreakfastPublisher(db_path, lambda: PyskylightAdapter(client, "frame-1"))
+    publisher = BreakfastPublisher(db_path, lambda: skylight)
     [outcome] = publisher.publish([date.fromisoformat(MENU_DATE)])
     return outcome
 
 
-def _owned(client: FakeSkylightClient) -> list[FakeObj]:
-    return [s for s in client.sittings if s.notes == SCHOOL_BREAKFAST_MARKER]
+def _owned(skylight: InMemorySkylightAdapter) -> list[StoredSitting]:
+    return [s for s in skylight.sittings if s.notes == SCHOOL_BREAKFAST_MARKER]
 
 
-def test_special_publishes_owned_breakfast_sitting_beside_family_entries(monkeypatch, tmp_path: Path, client):
-    family_sitting = client.seed("Grandma's Waffles", category_id="cat-breakfast", notes="Family breakfast")
+def test_special_publishes_owned_breakfast_sitting_beside_family_entries(monkeypatch, tmp_path: Path, skylight):
+    family_sitting = skylight.seed("Grandma's Waffles", MENU_DATE, meal="Breakfast", notes="Family breakfast")
 
-    outcome = _publish(monkeypatch, tmp_path, client, Special("French Toast Sticks"))
+    outcome = _publish(monkeypatch, tmp_path, skylight, Special("French Toast Sticks"))
 
     assert outcome.status == "published"
     assert outcome.special == "French Toast Sticks"
-    [sitting] = _owned(client)
+    [sitting] = _owned(skylight)
     assert sitting.id == outcome.sitting_id
-    assert sitting.meal_category_id == "cat-breakfast"
-    assert sitting.dates == [MENU_DATE]
-    recipe = client.recipe_by_id(sitting.meal_recipe_id)
-    assert recipe is not None
-    assert recipe.summary == "French Toast Sticks"
-    assert any(s.id == family_sitting.id for s in client.sittings)
+    assert sitting.category_id == "cat-breakfast"
+    assert sitting.menu_date == MENU_DATE
+    assert skylight.summary_of(sitting) == "French Toast Sticks"
+    assert family_sitting in skylight.sittings
+    assert skylight.closed is True
 
 
-def test_special_updates_existing_owned_sitting_and_removes_duplicates(monkeypatch, tmp_path: Path, client):
-    prior = client.seed("Old Breakfast Item", category_id="cat-breakfast", notes=SCHOOL_BREAKFAST_MARKER)
-    duplicate = client.seed("Old Breakfast Item", category_id="cat-breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+def test_special_replaces_changed_owned_sitting_and_removes_duplicates(monkeypatch, tmp_path: Path, skylight):
+    family_sitting = skylight.seed("Grandma's Waffles", MENU_DATE, meal="Breakfast", notes="Family breakfast")
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
 
-    outcome = _publish(monkeypatch, tmp_path, client, Special("Breakfast Taco"))
+    outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+
+    assert outcome.status == "updated"
+    [sitting] = _owned(skylight)
+    assert sitting.id == outcome.sitting_id
+    assert sitting.id != old.id
+    assert skylight.summary_of(sitting) == "Breakfast Taco"
+    assert family_sitting in skylight.sittings
+
+
+def test_failed_replacement_create_keeps_old_sitting_and_reports_failed(monkeypatch, tmp_path: Path, skylight):
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    skylight.fail("create_sitting")
+
+    outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+
+    assert outcome.status == "failed"
+    assert "simulated create_sitting failure" in (outcome.message or "")
+    summary = BreakfastPublicationSummary.of([outcome])
+    assert summary.failed == 1
+    assert "simulated create_sitting failure" in (summary.first_error or "")
+    assert _owned(skylight) == [old]
+
+
+def test_failed_delete_of_replaced_sitting_leaves_duplicate_that_next_run_removes(
+    monkeypatch, tmp_path: Path, skylight
+):
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    skylight.fail("delete_sitting", old.id)
+
+    first = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+
+    assert first.status == "updated"
+    assert sorted(skylight.summary_of(s) for s in _owned(skylight)) == ["Breakfast Taco", "Old Breakfast Item"]
+
+    skylight.recover("delete_sitting", old.id)
+    second = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+
+    assert second.status == "updated"
+    [sitting] = _owned(skylight)
+    assert sitting.id == first.sitting_id == second.sitting_id
+    assert skylight.summary_of(sitting) == "Breakfast Taco"
+
+
+def test_matching_owned_sitting_is_left_alone(monkeypatch, tmp_path: Path, skylight):
+    prior = skylight.seed("Breakfast Taco", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+
+    outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
 
     assert outcome.status == "updated"
     assert outcome.sitting_id == prior.id
-    [sitting] = _owned(client)
-    assert sitting.id == prior.id
-    recipe = client.recipe_by_id(sitting.meal_recipe_id)
-    assert recipe is not None
-    assert recipe.summary == "Breakfast Taco"
-    assert str(duplicate.id) in client.deleted_ids
+    assert skylight.sittings == [prior]
 
 
-def test_no_breakfast_removes_owned_sittings_and_leaves_family_entries(monkeypatch, tmp_path: Path, client):
-    family_sitting = client.seed("Saturday Bagels", category_id="cat-breakfast")
-    prior_owned = client.seed("Stale School Special", category_id="cat-breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+def test_failed_sitting_creation_reports_failed_date(monkeypatch, tmp_path: Path, skylight):
+    skylight.fail("create_sitting")
 
-    outcome = _publish(monkeypatch, tmp_path, client, NoBreakfast())
+    outcome = _publish(monkeypatch, tmp_path, skylight, Special("French Toast Sticks"))
+
+    assert outcome.status == "failed"
+    assert "Could not create sitting" in (outcome.message or "")
+    assert _owned(skylight) == []
+
+
+def test_no_breakfast_removes_owned_sittings_and_leaves_family_entries(monkeypatch, tmp_path: Path, skylight):
+    family_sitting = skylight.seed("Saturday Bagels", MENU_DATE, meal="Breakfast")
+    skylight.seed("Stale School Special", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+
+    outcome = _publish(monkeypatch, tmp_path, skylight, NoBreakfast())
 
     assert outcome.status == "removed"
-    assert str(prior_owned.id) in client.deleted_ids
-    assert family_sitting.id not in client.deleted_ids
-    assert any(s.id == family_sitting.id for s in client.sittings)
-    assert _owned(client) == []
+    assert skylight.sittings == [family_sitting]
 
 
-def test_no_breakfast_without_owned_sitting_is_skipped(monkeypatch, tmp_path: Path, client):
-    outcome = _publish(monkeypatch, tmp_path, client, NoBreakfast())
+def test_no_breakfast_without_owned_sitting_is_skipped(monkeypatch, tmp_path: Path, skylight):
+    family_sitting = skylight.seed("Saturday Bagels", MENU_DATE, meal="Breakfast")
+
+    outcome = _publish(monkeypatch, tmp_path, skylight, NoBreakfast())
 
     assert outcome.status == "skipped"
-    assert client.deleted_ids == []
+    assert skylight.sittings == [family_sitting]
 
 
-def test_unknown_marks_date_failed_and_keeps_existing_owned_sitting(monkeypatch, tmp_path: Path, client):
-    prior = client.seed("Existing Special", category_id="cat-breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+def test_unknown_marks_date_failed_and_keeps_existing_owned_sitting(monkeypatch, tmp_path: Path, skylight):
+    prior = skylight.seed("Existing Special", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
 
-    outcome = _publish(monkeypatch, tmp_path, client, Unknown("HTTP 503 Service Unavailable"))
+    outcome = _publish(monkeypatch, tmp_path, skylight, Unknown("HTTP 503 Service Unavailable"))
 
     assert outcome.status == "failed"
     assert "HTTP 503" in (outcome.message or "")
-    assert client.deleted_ids == []
-    assert _owned(client) == [prior]
+    assert skylight.sittings == [prior]
 
 
-def test_missing_breakfast_category_fails_every_date(monkeypatch, tmp_path: Path):
-    outcome = _publish(monkeypatch, tmp_path, FakeSkylightClient(), Special("Waffles"))
+def test_missing_breakfast_category_fails_every_date(monkeypatch, tmp_path: Path, skylight):
+    del skylight.categories["Breakfast"]
+
+    outcome = _publish(monkeypatch, tmp_path, skylight, Special("Waffles"))
 
     assert outcome.status == "failed"
     assert "Could not find a 'Breakfast' meal category" in (outcome.message or "")
+    assert skylight.sittings == []

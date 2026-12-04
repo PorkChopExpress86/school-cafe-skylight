@@ -51,14 +51,6 @@ class SkylightAdapter(Protocol):
         notes: str = "",
     ) -> SkylightSitting: ...
 
-    def update_sitting(
-        self,
-        sitting_id: str,
-        menu_date: str,
-        recipe_id: str,
-        notes: str = "",
-    ) -> SkylightSitting: ...
-
     def close(self) -> None: ...
 
 

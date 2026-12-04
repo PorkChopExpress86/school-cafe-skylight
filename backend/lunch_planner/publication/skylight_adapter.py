@@ -192,36 +192,5 @@ class PyskylightAdapter:
             notes=_extract_notes(sitting) or notes,
         )
 
-    def update_sitting(
-        self,
-        sitting_id: str,
-        menu_date: str,
-        recipe_id: str,
-        notes: str = "",
-    ) -> SkylightSitting:
-        try:
-            fields: dict[str, Any] = {"meal_recipe_id": recipe_id}
-            if notes:
-                fields["note"] = notes
-                fields["notes"] = notes
-            sitting = self._client.update_sitting(
-                self._frame_id,
-                sitting_id,
-                **fields,
-            )
-            return SkylightSitting(
-                id=str(sitting.id),
-                meal_recipe_id=str(getattr(sitting, "meal_recipe_id", recipe_id) or recipe_id),
-                notes=_extract_notes(sitting) or notes,
-            )
-        except Exception:
-            # Skylight PATCH meals/sittings/{id} returns 404; delete instance and re-create
-            try:
-                self.delete_sitting(sitting_id, menu_date)
-            except Exception:  # noqa: BLE001
-                pass
-            category_id = self.resolve_breakfast_category_id() or ""
-            return self.create_sitting(menu_date, category_id, recipe_id, notes)
-
     def close(self) -> None:
         self._client.close()
