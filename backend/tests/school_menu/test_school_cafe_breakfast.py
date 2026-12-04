@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from lunch_planner.school_menu.models import MenuItem, SchoolCafeConfig
+from lunch_planner.school_menu.models import Meal, MenuItem, SchoolCafeConfig
 from lunch_planner.school_menu.school_cafe_adapter import extract_items, get_weekly_items
 
 
@@ -80,13 +80,13 @@ def test_get_weekly_items_retrieves_breakfast_entrees_for_entire_week(monkeypatc
         ],
     }
 
-    config = SchoolCafeConfig("school-1").for_breakfast()
+    config = SchoolCafeConfig("school-1")
     monkeypatch.setattr(
         "lunch_planner.school_menu.school_cafe_adapter.fetch_weekly_menu",
-        lambda _config, _date: monday_payload,
+        lambda _config, _meal, _date: monday_payload,
     )
 
-    days = get_weekly_items(config, date(2026, 8, 24))
+    days = get_weekly_items(config, Meal.BREAKFAST, date(2026, 8, 24))
 
     assert len(days) == 5
     assert days[0].date == date(2026, 8, 24)

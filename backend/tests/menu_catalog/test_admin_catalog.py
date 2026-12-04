@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from lunch_planner.application import create_app
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome
-from lunch_planner.school_menu.models import DayMenu, MenuItem, get_week_dates
+from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, get_week_dates
 
 
 def _store_menu_item(app_module, menu_date: str, description: str, category: str = "LUNCH ENTREE") -> None:
@@ -74,8 +74,8 @@ def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summar
     source = InMemorySchoolMenuSource()
     this_monday = get_week_dates(date.today())[0]
     for monday in (this_monday + timedelta(weeks=offset) for offset in range(5)):
-        source.serve("Lunch", DayMenu(monday, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")]))
-        source.serve("Breakfast", DayMenu(monday, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")]))
+        source.serve(Meal.LUNCH, DayMenu(monday, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")]))
+        source.serve(Meal.BREAKFAST, DayMenu(monday, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")]))
     database_path = tmp_path / "app.db"
     app = create_app(
         lambda: database_path,

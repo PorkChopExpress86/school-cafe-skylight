@@ -17,7 +17,7 @@ from lunch_planner.publication import breakfast_publisher, skylight_adapter
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.school_menu.breakfast import read_breakfast_specials
-from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig
+from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig
 from tools import menu_refresh as menu_sync
 
 REFERENCE = date(2026, 8, 12)
@@ -29,8 +29,8 @@ def _source(config: SchoolCafeConfig | None = CONFIG) -> InMemorySchoolMenuSourc
     """Serve one lunch and one breakfast entree on each Monday the refresh tests reach."""
     source = InMemorySchoolMenuSource(config)
     for monday in (date(2026, 8, 10) + timedelta(weeks=offset) for offset in range(7)):
-        source.serve("Lunch", DayMenu(monday, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")]))
-        source.serve("Breakfast", DayMenu(monday, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")]))
+        source.serve(Meal.LUNCH, DayMenu(monday, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")]))
+        source.serve(Meal.BREAKFAST, DayMenu(monday, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")]))
     return source
 
 
@@ -72,21 +72,21 @@ def test_refresh_collects_all_weeks_before_one_store_and_one_log(monkeypatch, tm
     assert result.status == "refreshed"
     assert result.succeeded is True
     assert source.fetches == [
-        ("Lunch", date(2026, 8, 10)),
-        ("Breakfast", date(2026, 8, 10)),
-        ("Lunch", date(2026, 8, 17)),
-        ("Breakfast", date(2026, 8, 17)),
-        ("Lunch", date(2026, 8, 24)),
-        ("Breakfast", date(2026, 8, 24)),
-        ("Lunch", date(2026, 8, 31)),
-        ("Breakfast", date(2026, 8, 31)),
+        (Meal.LUNCH, date(2026, 8, 10)),
+        (Meal.BREAKFAST, date(2026, 8, 10)),
+        (Meal.LUNCH, date(2026, 8, 17)),
+        (Meal.BREAKFAST, date(2026, 8, 17)),
+        (Meal.LUNCH, date(2026, 8, 24)),
+        (Meal.BREAKFAST, date(2026, 8, 24)),
+        (Meal.LUNCH, date(2026, 8, 31)),
+        (Meal.BREAKFAST, date(2026, 8, 31)),
     ]
     assert events == ["store", "log:refreshed"]
 
 
 def test_failed_refresh_returns_and_logs_one_typed_outcome(monkeypatch, tmp_path) -> None:
     source = _source()
-    source.error = RuntimeError("offline")
+    source.fail(RuntimeError("offline"))
     logged: list[MenuCatalogRefreshResult] = []
     monkeypatch.setattr(menu_catalog_refresh.db, "log_sync_attempt", lambda _path, result: logged.append(result))
 
@@ -95,6 +95,21 @@ def test_failed_refresh_returns_and_logs_one_typed_outcome(monkeypatch, tmp_path
     assert result.status == "failed"
     assert result.error == "RuntimeError: offline"
     assert logged == [result]
+
+
+def test_failed_breakfast_fetch_fails_the_refresh(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _source()
+    source.fail(RuntimeError("no breakfast"), Meal.BREAKFAST)
+    breakfast = _Breakfast()
+
+    result = MenuCatalogRefresh(db_path, source, breakfast).refresh(REFERENCE)
+
+    assert result.status == "failed"
+    assert result.error == "RuntimeError: no breakfast"
+    assert breakfast.published == []
+    assert [attempt["error"] for attempt in fetch_recent_sync_attempts(db_path)] == ["RuntimeError: no breakfast"]
 
 
 def test_unconfigured_refresh_is_not_an_attempt(monkeypatch, tmp_path) -> None:
@@ -340,7 +355,7 @@ def test_breakfast_publication_that_raises_leaves_the_refresh_refreshed(tmp_path
 
 def test_failed_refresh_does_not_publish_breakfast(tmp_path) -> None:
     source = _source()
-    source.error = RuntimeError("offline")
+    source.fail(RuntimeError("offline"))
     breakfast = _Breakfast()
 
     result = MenuCatalogRefresh(tmp_path / "catalog.db", source, breakfast).refresh(REFERENCE)
