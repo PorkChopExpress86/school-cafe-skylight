@@ -117,7 +117,3 @@ def read_week_menu(reference: date, db_path: Path | None = None) -> WeekMenuRead
     """Read through the process-wide Week Menu cache."""
     return _default_week_menu.read(reference, db_path)
 
-
-def read_week_breakfast(reference: date) -> WeekMenuRead:
-    """Read through the process-wide, undisplayed Week Breakfast Menu cache."""
-    return _default_week_menu.read_breakfast(reference)

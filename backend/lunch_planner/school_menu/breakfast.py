@@ -12,16 +12,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from lunch_planner.menu_catalog.display import cased_menu_item, clean_menu_description
+from lunch_planner.menu_catalog.display import clean_menu_description
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.menu_catalog.persistence import fetch_breakfast_items_for_dates
 from lunch_planner.school_menu.models import get_week_dates
 from lunch_planner.school_menu.week_menu import WeekMenu, _default_week_menu
-
-if TYPE_CHECKING:
-    from lunch_planner.menu_catalog.display import MenuItemDisplay
 
 DEFAULT_BREAKFAST_STAPLES: tuple[str, ...] = (
     "Breakfast Bar",
@@ -43,20 +39,15 @@ def _normalize_staple_text(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-def _is_breakfast_staple(text: str, staples: Iterable[str] = DEFAULT_BREAKFAST_STAPLES) -> bool:
+def _is_breakfast_staple(text: str) -> bool:
     """Check whether a menu item description matches a known breakfast staple."""
     if not text:
         return False
     norm_text = _normalize_staple_text(text)
-    return any(_normalize_staple_text(staple) in norm_text for staple in staples)
+    return any(_normalize_staple_text(staple) in norm_text for staple in DEFAULT_BREAKFAST_STAPLES)
 
 
-def resolve_featured_breakfast_special(
-    items: Iterable[str] | None,
-    display: MenuItemDisplay | MenuItemDisplayRead | None = None,
-    staples: Iterable[str] = DEFAULT_BREAKFAST_STAPLES,
-    fallback: str = FALLBACK_BREAKFAST_SPECIAL,
-) -> str | None:
+def _resolve_featured_breakfast_special(items: Iterable[str] | None, display: MenuItemDisplayRead) -> str | None:
     """Resolve the day's featured breakfast special from entree descriptions.
 
     Daily staples are excluded from consideration. The first unique hot entree
@@ -72,12 +63,11 @@ def resolve_featured_breakfast_special(
         (
             cleaned
             for cleaned in (clean_menu_description(item) for item in item_list)
-            if cleaned and not _is_breakfast_staple(cleaned, staples=staples)
+            if cleaned and not _is_breakfast_staple(cleaned)
         ),
-        fallback,
+        FALLBACK_BREAKFAST_SPECIAL,
     )
-    display_fn = display.display if display is not None else cased_menu_item
-    return display_fn(special)
+    return display.display(special)
 
 
 @dataclass(frozen=True)
@@ -124,7 +114,7 @@ class BreakfastSpecials:
             if isinstance(items, Unknown):
                 results[school_date] = items
                 continue
-            special = resolve_featured_breakfast_special(items, display=display)
+            special = _resolve_featured_breakfast_special(items, display)
             if special is not None:
                 results[school_date] = Special(special)
         return results

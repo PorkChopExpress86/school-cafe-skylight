@@ -9,11 +9,8 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from lunch_planner.menu_catalog import persistence as catalog_db
-from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
-from lunch_planner.school_menu.breakfast import resolve_featured_breakfast_special
-from lunch_planner.school_menu.week_menu import read_week_breakfast
+from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Unknown, read_breakfast_specials
 
 if TYPE_CHECKING:
     from lunch_planner.publication.publisher import SkylightAdapter
@@ -113,47 +110,27 @@ class BreakfastPublisher:
                 for d in dates
             ]
 
-        db_breakfast = catalog_db.fetch_breakfast_items_for_dates([d.isoformat() for d in dates], self._db_path)
-        display = MenuItemDisplayRead.read(self._db_path)
+        specials = read_breakfast_specials(dates, self._db_path, live_fallback=True)
 
-        return [
-            self._publish_single_date(d, adapter, breakfast_id, db_breakfast.get(d.isoformat()), display, recipes)
-            for d in dates
-        ]
+        return [self._publish_single_date(d, adapter, breakfast_id, specials[d], recipes) for d in dates]
 
     def _publish_single_date(
         self,
         target_date: date,
         adapter: SkylightAdapter,
         breakfast_id: str,
-        raw_items: list[str] | None,
-        display: MenuItemDisplayRead,
+        result: BreakfastSpecialResult,
         recipes: dict[str, Any],
     ) -> BreakfastDateOutcome:
         menu_date = target_date.isoformat()
-        items = raw_items
-        fetch_error: str | None = None
-        if not items and target_date.weekday() < 5:
-            try:
-                week_menu = read_week_breakfast(target_date)
-                if week_menu.error:
-                    fetch_error = week_menu.error
-                elif week_menu.days is not None:
-                    for day in week_menu.days:
-                        if day.date.isoformat() == menu_date:
-                            items = [item.description for item in day.entrees]
-                            break
-            except Exception as exc:  # noqa: BLE001
-                fetch_error = f"{type(exc).__name__}: {exc}"
-
-        if fetch_error is not None:
+        if isinstance(result, Unknown):
             return BreakfastDateOutcome(
                 menu_date=menu_date,
                 status="failed",
-                message=f"Could not retrieve breakfast items: {fetch_error}",
+                message=f"Could not retrieve breakfast items: {result.error}",
             )
 
-        special = resolve_featured_breakfast_special(items, display=display)
+        special = None if isinstance(result, NoBreakfast) else result.text
 
         try:
             sittings = adapter.list_breakfast_sittings(menu_date, breakfast_id)
