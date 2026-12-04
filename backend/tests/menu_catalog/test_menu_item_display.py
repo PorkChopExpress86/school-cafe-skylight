@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from conftest import InMemorySchoolMenuSource
+
 from lunch_planner.menu_catalog.display import (
     MenuItemDisplay,
     cased_menu_item,
@@ -23,7 +25,7 @@ from lunch_planner.menu_catalog.readback import MenuCatalogReadback
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.planner.models import MAKE_AT_HOME
-from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig
+from lunch_planner.school_menu.models import DayMenu, MenuItem
 from lunch_planner.school_menu.week_menu import WeekMenu
 
 
@@ -143,15 +145,8 @@ class TestDisplayConsumersAgree:
         init_db(db_path)
         set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", db_path)
 
-        class Source:
-            def config(self):
-                return SchoolCafeConfig("school-1")
-
-            def fetch_week(self, _config, _reference):
-                return self_week
-
-        self_week = self._week()
-        read = WeekMenu(Source()).read(date(2026, 8, 12), db_path)
+        source = InMemorySchoolMenuSource().serve("Lunch", *self._week())
+        read = WeekMenu(source).read(date(2026, 8, 12), db_path)
         assert read.days is not None
         from_week = read.days[0].items[0].description
         from_display_read = MenuItemDisplayRead.read(db_path).display("CHEESE PIZZA")

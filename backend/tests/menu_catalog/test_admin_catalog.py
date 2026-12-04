@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
+from conftest import InMemorySchoolMenuSource
 from fastapi.testclient import TestClient
 
 from lunch_planner.application import create_app
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome
-from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig
+from lunch_planner.school_menu.models import DayMenu, MenuItem, get_week_dates
 
 
 def _store_menu_item(app_module, menu_date: str, description: str, category: str = "LUNCH ENTREE") -> None:
@@ -58,13 +61,6 @@ def test_admin_returns_unique_display_resolved_catalog(client, app_module):
 
 
 def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summary(tmp_path):
-    class Source:
-        def config(self):
-            return SchoolCafeConfig("school-1")
-
-        def fetch_week(self, _config, week_start):
-            return [DayMenu(week_start, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])]
-
     class Breakfast:
         def publish(self, dates, adapter=None):
             return [
@@ -74,13 +70,19 @@ def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summar
                 for index, d in enumerate(dates)
             ]
 
+    # The route refreshes from today; serve every Monday the four refresh weeks can start on.
+    source = InMemorySchoolMenuSource()
+    this_monday = get_week_dates(date.today())[0]
+    for monday in (this_monday + timedelta(weeks=offset) for offset in range(5)):
+        source.serve("Lunch", DayMenu(monday, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")]))
+        source.serve("Breakfast", DayMenu(monday, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")]))
     database_path = tmp_path / "app.db"
     app = create_app(
         lambda: database_path,
         publication_frame_id=lambda: "frame-1",
         publication_login=object,
         report_failure=lambda _message: None,
-        refresh_factory=lambda db_path: MenuCatalogRefresh(db_path, Source(), Breakfast()),
+        refresh_factory=lambda db_path: MenuCatalogRefresh(db_path, source, Breakfast()),
         static_dir=tmp_path / "static",
     )
 

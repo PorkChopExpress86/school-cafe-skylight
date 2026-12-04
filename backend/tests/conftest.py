@@ -20,7 +20,7 @@ from lunch_planner import main as fastapi_app  # noqa: E402
 from lunch_planner.planner import readback as planner_readback  # noqa: E402
 from lunch_planner.publication.skylight_adapter import SkylightCredentials  # noqa: E402
 from lunch_planner.school_menu.breakfast import read_breakfast_specials  # noqa: E402
-from lunch_planner.school_menu.models import DayMenu, MenuItem, get_week_dates  # noqa: E402
+from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig, get_week_dates  # noqa: E402
 from lunch_planner.school_menu.week_menu import WeekMenuRead  # noqa: E402
 
 # A Wednesday, so get_week_dates() yields a full Mon-Fri around it.
@@ -142,6 +142,37 @@ class FakeSkylightClient:
             recipe = self.recipe_by_id(s.meal_recipe_id)
             out.append(recipe.summary if recipe else "<no recipe>")
         return sorted(out)
+
+
+class InMemorySchoolMenuSource:
+    """In-memory School Menu Source holding week menus by Meal and School Date.
+
+    Meals are keyed "Lunch" and "Breakfast". Every fetch is recorded as
+    (meal, reference), and setting `error` makes every fetch raise it.
+    """
+
+    def __init__(self, config: SchoolCafeConfig | None = SchoolCafeConfig("school-1")) -> None:
+        self.current_config = config
+        self.error: Exception | None = None
+        self.fetches: list[tuple[str, date_cls]] = []
+        self._days: dict[tuple[str, date_cls], DayMenu] = {}
+
+    def serve(self, meal: str, *days: DayMenu) -> InMemorySchoolMenuSource:
+        """Hold each day's menu for the Meal; returns self for chaining."""
+        for day in days:
+            self._days[(meal, day.date)] = day
+        return self
+
+    def config(self) -> SchoolCafeConfig | None:
+        return self.current_config
+
+    def fetch_week(self, config: SchoolCafeConfig, reference: date_cls) -> list[DayMenu]:
+        # The current seam carries the Meal inside the configuration's meal type.
+        meal = "Breakfast" if config.meal_type.lower() == "breakfast" else "Lunch"
+        self.fetches.append((meal, reference))
+        if self.error is not None:
+            raise self.error
+        return [self._days[(meal, day)] for day in get_week_dates(reference) if (meal, day) in self._days]
 
 
 @pytest.fixture
