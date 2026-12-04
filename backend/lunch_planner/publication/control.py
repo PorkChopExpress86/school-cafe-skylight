@@ -8,6 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from lunch_planner.planner.readback import PlannerReadback
+from lunch_planner.publication.breakfast_publisher import (
+    BreakfastPublication,
+    BreakfastPublicationSummary,
+    skipped_not_configured,
+)
 from lunch_planner.publication.models import PublicationControlResult, project_publication
 from lunch_planner.publication.publisher import MealPlanPublisher
 from lunch_planner.publication.skylight_adapter import PyskylightAdapter
@@ -21,10 +26,12 @@ class PublicationControl:
         db_path: Path,
         frame_id: Callable[[], str],
         login: Callable[[], Any],
+        breakfast_publication: BreakfastPublication,
     ) -> None:
         self._db_path = db_path
         self._frame_id = frame_id
         self._login = login
+        self._breakfast_publication = breakfast_publication
 
     def publish(self, dates: Iterable[date]) -> PublicationControlResult:
         requested_dates = list(dates)
@@ -38,11 +45,13 @@ class PublicationControl:
                     day_totals=readback.day_totals,
                     day_sent=readback.day_sent,
                     history=readback.history,
+                    breakfast=BreakfastPublicationSummary.of(skipped_not_configured(requested_dates)),
                     error="SKYLIGHT_FRAME_ID is not set in .env.",
                 )
             publisher = MealPlanPublisher(
                 self._db_path,
                 lambda: PyskylightAdapter(self._login(), frame_id),
+                self._breakfast_publication,
             )
             publication = publisher.publish(requested_dates)
             readback = PlannerReadback.read(self._db_path, date_values)
@@ -52,6 +61,10 @@ class PublicationControl:
                 day_totals=readback.day_totals,
                 day_sent=readback.day_sent,
                 history=readback.history,
+                breakfast=BreakfastPublicationSummary(
+                    failed=len(requested_dates),
+                    first_error="not published because lunch publishing failed",
+                ),
                 error=f"{type(exc).__name__}: {exc}",
             )
         return PublicationControlResult(
@@ -59,4 +72,5 @@ class PublicationControl:
             readback.day_totals,
             readback.day_sent,
             readback.history,
+            BreakfastPublicationSummary.of(publication.breakfast_outcomes),
         )

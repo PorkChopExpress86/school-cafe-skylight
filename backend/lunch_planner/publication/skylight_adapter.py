@@ -58,6 +58,12 @@ def published_skylight_config() -> dict[str, str]:
     return skylight_credentials().published()
 
 
+def skylight_configured() -> bool:
+    """Whether Skylight login credentials and the frame identifier are present."""
+    credentials = skylight_credentials()
+    return bool(credentials.email and credentials.password and credentials.frame_id)
+
+
 def skylight_frame_id() -> str:
     """Return the configured frame identifier without exposing credentials."""
     return skylight_credentials().frame_id

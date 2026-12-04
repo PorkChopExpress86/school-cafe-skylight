@@ -13,9 +13,9 @@ from lunch_planner.menu_catalog import persistence as menu_catalog_db
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.planner import persistence as db
 from lunch_planner.planner.models import MAKE_AT_HOME
-from lunch_planner.school_menu.breakfast import resolve_featured_breakfast_special
+from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, Special, read_breakfast_specials
 from lunch_planner.school_menu.models import get_week_dates
-from lunch_planner.school_menu.week_menu import read_week_breakfast, read_week_menu
+from lunch_planner.school_menu.week_menu import read_week_menu
 
 SelectionPublicationState = Literal["pending", "published", "make_at_home"]
 SchoolMenuAvailability = Literal["available", "menu_unavailable", "non_school"]
@@ -73,25 +73,8 @@ class WeekPlannerReadback:
         dates = [menu_date.isoformat() for menu_date in get_week_dates(ref)]
         planner = PlannerReadback.read(db_path, dates)
         kids = db.load_kids(db_path)
-        display = MenuItemDisplayRead.read(db_path)
-
-        db_breakfast = menu_catalog_db.fetch_breakfast_items_for_dates(dates, db_path)
-        missing_dates = [d for d in dates if not db_breakfast.get(d)]
-        b_by_date: dict[str, list[str]] = {}
-        if missing_dates:
-            try:
-                b_menu = read_week_breakfast(ref, db_path)
-                b_by_date = {
-                    day.date.isoformat(): [item.description for item in day.entrees]
-                    for day in (b_menu.days or [])
-                }
-            except Exception:  # noqa: BLE001
-                b_by_date = {}
-
-        daily_breakfast = {
-            d: resolve_featured_breakfast_special(db_breakfast.get(d) or b_by_date.get(d, []), display=display)
-            for d in dates
-        }
+        specials = read_breakfast_specials(get_week_dates(ref), db_path, live_fallback=True)
+        daily_breakfast = _special_texts(specials)
 
         return cls(
             week=[
@@ -157,16 +140,8 @@ class MonthPlannerReadback:
         reference_month = _month_reference(requested_month, current_date)
         month_dates = _month_dates(reference_month)
         known_menu_dates = menu_catalog_db.fetch_menu_dates(month_dates[0], month_dates[-1], db_path)
-        display = MenuItemDisplayRead.read(db_path)
-        db_breakfast = menu_catalog_db.fetch_breakfast_items_for_dates(month_dates, db_path)
-        breakfast_specials = {
-            menu_date: (
-                None
-                if date.fromisoformat(menu_date).weekday() >= 5
-                else resolve_featured_breakfast_special(db_breakfast.get(menu_date, []), display=display)
-            )
-            for menu_date in month_dates
-        }
+        specials = read_breakfast_specials([date.fromisoformat(menu_date) for menu_date in month_dates], db_path)
+        breakfast_specials = _special_texts(specials)
         return cls(
             month=reference_month.strftime("%Y-%m"),
             kids=db.load_kids(db_path),
@@ -196,6 +171,13 @@ class MonthPlannerReadback:
             "menu_catalog_freshness": self.menu_catalog_freshness,
             "breakfast_specials": self.breakfast_specials,
         }
+
+
+def _special_texts(specials: dict[date, BreakfastSpecialResult]) -> dict[str, str | None]:
+    return {
+        school_date.isoformat(): special.text if isinstance(special, Special) else None
+        for school_date, special in specials.items()
+    }
 
 
 def _school_today() -> date:

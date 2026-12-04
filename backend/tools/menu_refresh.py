@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
 
     outcome = default_menu_catalog_refresh(DEFAULT_DB_PATH).refresh()
     stream = sys.stdout if outcome.succeeded else sys.stderr
-    print(outcome.message, file=stream)
+    print(outcome.combined_message, file=stream)
     if outcome.status == "not_configured":
         return 2
     return 0 if outcome.succeeded else 1

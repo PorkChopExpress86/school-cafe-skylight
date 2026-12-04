@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
 
 KidPublicationStatus = Literal["published", "make_at_home", "failed"]
 DatePublicationStatus = Literal["published", "partial", "blocked", "busy"]
@@ -82,6 +86,7 @@ class PublicationResult:
     """The outcomes for one Meal-plan Publication request."""
 
     date_outcomes: list[DatePublicationOutcome]
+    breakfast_outcomes: Sequence[BreakfastDateOutcome]
 
     @property
     def ok(self) -> bool:
@@ -119,6 +124,7 @@ class PublicationControlResult:
     day_totals: dict[str, int]
     day_sent: dict[str, int]
     history: list[dict]
+    breakfast: BreakfastPublicationSummary
     error: str | None = None
 
     @property
@@ -149,6 +155,7 @@ class PublicationControlResult:
                     for kid in result.results
                 ],
             }
+        payload["breakfast"] = self._breakfast_payload()
         payload["day_totals"] = self.day_totals
         payload["day_sent"] = self.day_sent
         payload["history"] = self.history
@@ -157,7 +164,7 @@ class PublicationControlResult:
     def as_week_payload(self) -> dict:
         """Return the established multi-date route shape."""
         if self.error:
-            return {"ok": False, "message": self.error}
+            return {"ok": False, "message": self.error, "breakfast": self._breakfast_payload()}
 
         sent = sum(result.sent for result in self.date_results)
         deleted = sum(result.deleted for result in self.date_results)
@@ -187,10 +194,15 @@ class PublicationControlResult:
                 for result in self.date_results
                 for kid in result.results
             ],
+            "breakfast": self._breakfast_payload(),
             "day_totals": self.day_totals,
             "day_sent": self.day_sent,
             "history": self.history,
         }
+
+    def _breakfast_payload(self) -> dict:
+        """Breakfast is reported beside, never inside, the Kids' Selections ``ok``."""
+        return {"ok": self.breakfast.ok, "message": self.breakfast.message}
 
 
 def project_publication(publication: PublicationResult) -> list[PlannerDateResult]:

@@ -24,6 +24,7 @@ const DAY_RESULT: SendResult = {
   skipped: 0,
   errors: [],
   results: [],
+  breakfast: { ok: true, message: "Breakfast: 1 updated" },
 }
 
 const INITIAL_WEEK: WeekResponse = {

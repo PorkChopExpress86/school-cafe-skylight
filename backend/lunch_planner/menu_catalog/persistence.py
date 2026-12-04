@@ -72,7 +72,7 @@ def fetch_recent_sync_attempts(db_path: Path | None = None, limit: int = 50) -> 
         rows = conn.execute(
             """
             SELECT attempted_at, succeeded, weeks_fetched, items_stored,
-                   weeks_covered, error
+                   weeks_covered, error, breakfast_summary
             FROM menu_sync_log
             ORDER BY attempted_at DESC
             LIMIT ?
@@ -225,8 +225,8 @@ def log_sync_attempt(db_path: Path | None, result: Any) -> None:
             """
             INSERT INTO menu_sync_log
                 (attempted_at, succeeded, weeks_fetched, items_stored,
-                 weeks_covered, error)
-            VALUES (?, ?, ?, ?, ?, ?)
+                 weeks_covered, error, breakfast_summary)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 result.attempted_at.isoformat(timespec="seconds"),
@@ -235,6 +235,7 @@ def log_sync_attempt(db_path: Path | None, result: Any) -> None:
                 result.items_stored,
                 json.dumps(result.weeks_covered),
                 result.error,
+                result.breakfast.message if result.breakfast else None,
             ),
         )
         conn.commit()

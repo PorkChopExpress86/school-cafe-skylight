@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -11,6 +11,11 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from lunch_planner.menu_catalog import persistence as db
+from lunch_planner.publication.breakfast_publisher import (
+    BreakfastPublication,
+    BreakfastPublicationSummary,
+    default_breakfast_publication,
+)
 from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
 
@@ -40,11 +45,17 @@ class MenuCatalogRefreshResult:
     items_stored: int = 0
     error: str | None = None
     weeks_covered: tuple[str, ...] = ()
+    breakfast: BreakfastPublicationSummary | None = None
 
     @property
     def succeeded(self) -> bool:
         """Whether a refresh attempt completed successfully."""
         return self.status == "refreshed"
+
+    @property
+    def combined_message(self) -> str:
+        """The refresh message followed by the Breakfast Publication Summary, when breakfast was published."""
+        return f"{self.message} {self.breakfast.message}" if self.breakfast else self.message
 
 
 class MenuCatalogRefresh:
@@ -54,11 +65,11 @@ class MenuCatalogRefresh:
         self,
         db_path: Path,
         source: SchoolMenuSource,
-        on_refresh: Callable[[Sequence[date]], None] | None = None,
+        breakfast_publication: BreakfastPublication,
     ) -> None:
         self._db_path = db_path
         self._source = source
-        self._on_refresh = on_refresh
+        self._breakfast_publication = breakfast_publication
 
     def refresh(
         self,
@@ -93,25 +104,33 @@ class MenuCatalogRefresh:
                 (week_start, _catalog_items(self._source, config, week_start)) for week_start in week_starts
             ]
             total_stored = db.store_menu_items(fetched_weeks, self._db_path)
-            if self._on_refresh is not None:
-                self._on_refresh([d for ws in week_starts for d in get_week_dates(ws)])
-            result = MenuCatalogRefreshResult(
-                attempted_at,
-                "refreshed",
-                f"Synced {total_stored} items across {REFRESH_WEEKS} weeks.",
-                weeks_fetched=REFRESH_WEEKS,
-                items_stored=total_stored,
-                weeks_covered=tuple(week_start.isoformat() for week_start in week_starts),
-            )
         except Exception as exc:  # noqa: BLE001
             error = f"{type(exc).__name__}: {exc}"
-            result = MenuCatalogRefreshResult(
-                attempted_at,
-                "failed",
-                f"Menu Catalog Refresh failed: {error}",
-                error=error,
+            return self._log_attempt(
+                MenuCatalogRefreshResult(
+                    attempted_at,
+                    "failed",
+                    f"Menu Catalog Refresh failed: {error}",
+                    error=error,
+                )
             )
+        result = MenuCatalogRefreshResult(
+            attempted_at,
+            "refreshed",
+            f"Synced {total_stored} items across {REFRESH_WEEKS} weeks.",
+            weeks_fetched=REFRESH_WEEKS,
+            items_stored=total_stored,
+            weeks_covered=tuple(week_start.isoformat() for week_start in week_starts),
+            breakfast=self._publish_breakfast([d for ws in week_starts for d in get_week_dates(ws)]),
+        )
         return self._log_attempt(result)
+
+    def _publish_breakfast(self, dates: list[date]) -> BreakfastPublicationSummary:
+        """Publish breakfast for the refreshed dates; its failure is reported, never raised."""
+        try:
+            return BreakfastPublicationSummary.of(self._breakfast_publication.publish(dates))
+        except Exception as exc:  # noqa: BLE001
+            return BreakfastPublicationSummary(failed=len(dates), first_error=f"{type(exc).__name__}: {exc}")
 
     def run_if_due(self, now: datetime) -> MenuCatalogRefreshResult:
         """Apply the daily 03:00 America/Chicago scheduling policy."""
@@ -158,6 +177,8 @@ class MenuCatalogRefresh:
 
             if outcome.status == "failed":
                 report_failure(f"Scheduled Menu Catalog Refresh failed: {outcome.message}")
+            elif outcome.breakfast is not None and outcome.breakfast.failed:
+                report_failure(f"Scheduled Menu Catalog Refresh succeeded; {outcome.breakfast.message}")
 
     def _log_attempt(self, result: MenuCatalogRefreshResult) -> MenuCatalogRefreshResult:
         try:
@@ -192,9 +213,6 @@ def _catalog_items(
     return items
 
 
-def default_menu_catalog_refresh(
-    db_path: Path,
-    on_refresh: Callable[[Sequence[date]], None] | None = None,
-) -> MenuCatalogRefresh:
-    """Create the production Menu Catalog Refresh module."""
-    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource(), on_refresh=on_refresh)
+def default_menu_catalog_refresh(db_path: Path) -> MenuCatalogRefresh:
+    """Create the production Menu Catalog Refresh module with its Breakfast Publication attached."""
+    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource(), default_breakfast_publication(db_path))
