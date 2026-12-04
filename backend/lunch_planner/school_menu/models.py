@@ -4,25 +4,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from enum import Enum
+
+
+class Meal(Enum):
+    """A school meal the planner reads from the School Menu Source."""
+
+    LUNCH = "lunch"
+    BREAKFAST = "breakfast"
 
 
 @dataclass(frozen=True)
 class SchoolCafeConfig:
     school_id: str
-    serving_line: str = "TD Lunch Elementary"
-    meal_type: str = "Lunch"
-    grade: str = "02"
+    lunch_serving_line: str = "TD Lunch Elementary"
     breakfast_serving_line: str = "Breakfast - ELE"
-
-    def for_breakfast(self) -> SchoolCafeConfig:
-        """Return a copy of this configuration targeting the breakfast serving line and meal type."""
-        return SchoolCafeConfig(
-            school_id=self.school_id,
-            serving_line=self.breakfast_serving_line,
-            meal_type="Breakfast",
-            grade=self.grade,
-            breakfast_serving_line=self.breakfast_serving_line,
-        )
+    grade: str = "02"
 
 
 @dataclass(frozen=True)

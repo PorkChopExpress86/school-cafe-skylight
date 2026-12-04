@@ -42,7 +42,7 @@ school_env_file() {
 	if [[ -f "$REPO_ROOT/.env" ]]; then
 		# Compose strips surrounding quotes from .env values; `docker run
 		# --env-file` does not, so strip one matching pair here.
-		grep -E '^(SCHOOL_ID|SCHOOL_SERVING_LINE|SCHOOL_MEAL_TYPE|SCHOOL_GRADE|SCHOOL_CAFE_BREAKFAST_SERVING_LINE)=' "$REPO_ROOT/.env" \
+		grep -E '^(SCHOOL_ID|SCHOOL_SERVING_LINE|SCHOOL_GRADE|SCHOOL_CAFE_BREAKFAST_SERVING_LINE)=' "$REPO_ROOT/.env" \
 			| sed -E "s/^([A-Z_]+)=([\"'])(.*)\\2[[:space:]]*\$/\\1=\\3/" > "$out" || true
 	else
 		: > "$out"

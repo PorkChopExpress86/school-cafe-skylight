@@ -25,7 +25,7 @@ from lunch_planner.menu_catalog.readback import MenuCatalogReadback
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.planner.models import MAKE_AT_HOME
-from lunch_planner.school_menu.models import DayMenu, MenuItem
+from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem
 from lunch_planner.school_menu.week_menu import WeekMenu
 
 
@@ -145,7 +145,7 @@ class TestDisplayConsumersAgree:
         init_db(db_path)
         set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", db_path)
 
-        source = InMemorySchoolMenuSource().serve("Lunch", *self._week())
+        source = InMemorySchoolMenuSource().serve(Meal.LUNCH, *self._week())
         read = WeekMenu(source).read(date(2026, 8, 12), db_path)
         assert read.days is not None
         from_week = read.days[0].items[0].description

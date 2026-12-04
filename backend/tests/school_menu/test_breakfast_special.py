@@ -17,7 +17,7 @@ from lunch_planner.school_menu.breakfast import (
     Special,
     Unknown,
 )
-from lunch_planner.school_menu.models import DayMenu, MenuItem
+from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem
 from lunch_planner.school_menu.week_menu import WeekMenu
 
 MONDAY = date(2026, 8, 10)
@@ -26,8 +26,9 @@ SATURDAY = date(2026, 8, 15)
 
 
 def _source(*days: DayMenu, error: Exception | None = None) -> InMemorySchoolMenuSource:
-    source = InMemorySchoolMenuSource().serve("Breakfast", *days)
-    source.error = error
+    source = InMemorySchoolMenuSource().serve(Meal.BREAKFAST, *days)
+    if error is not None:
+        source.fail(error)
     return source
 
 

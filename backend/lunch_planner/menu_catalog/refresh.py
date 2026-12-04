@@ -16,7 +16,7 @@ from lunch_planner.publication.breakfast_publisher import (
     BreakfastPublicationSummary,
     default_breakfast_publication,
 )
-from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
+from lunch_planner.school_menu.models import Meal, SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
 
 REFRESH_WEEKS = 4
@@ -202,15 +202,12 @@ def _catalog_items(
     config: SchoolCafeConfig,
     week_start: date,
 ) -> list[tuple[date, str, str]]:
-    days = source.fetch_week(config, week_start)
-    items = [(day.date, entree.description, entree.category) for day in days for entree in day.entrees]
-
-    if config.meal_type.lower() != "breakfast":
-        breakfast_days = source.fetch_week(config.for_breakfast(), week_start)
-        items.extend(
-            (day.date, entree.description, entree.category) for day in breakfast_days for entree in day.entrees
-        )
-    return items
+    return [
+        (day.date, entree.description, entree.category)
+        for meal in Meal
+        for day in source.fetch_week(config, meal, week_start)
+        for entree in day.entrees
+    ]
 
 
 def default_menu_catalog_refresh(db_path: Path) -> MenuCatalogRefresh:

@@ -8,7 +8,7 @@ from conftest import InMemorySchoolMenuSource
 
 from lunch_planner.menu_catalog.persistence import clear_menu_override, set_menu_override
 from lunch_planner.persistence.schema import init_db
-from lunch_planner.school_menu.models import DayMenu, MenuItem
+from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem
 from lunch_planner.school_menu.week_menu import WeekMenu
 
 REFERENCE = date(2026, 8, 24)
@@ -16,8 +16,8 @@ REFERENCE = date(2026, 8, 24)
 
 def _source(config_missing: bool = False) -> InMemorySchoolMenuSource:
     source = InMemorySchoolMenuSource(None) if config_missing else InMemorySchoolMenuSource()
-    return source.serve("Lunch", DayMenu(REFERENCE, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])).serve(
-        "Breakfast", DayMenu(REFERENCE, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")])
+    return source.serve(Meal.LUNCH, DayMenu(REFERENCE, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])).serve(
+        Meal.BREAKFAST, DayMenu(REFERENCE, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")])
     )
 
 
@@ -34,7 +34,7 @@ def test_week_menu_reports_an_unconfigured_source_without_fetching() -> None:
 
 def test_week_menu_contains_source_errors() -> None:
     source = _source()
-    source.error = RuntimeError("offline")
+    source.fail(RuntimeError("offline"))
 
     result = WeekMenu(source).read(REFERENCE)
 
@@ -104,7 +104,8 @@ def test_breakfast_and_lunch_weeks_are_cached_separately(tmp_path) -> None:
     assert lunch.days is not None and breakfast.days is not None
     assert lunch.days[0].items[0].description == "Cheese Pizza"
     assert breakfast.days[0].items[0].description == "FRENCH TOAST STICKS"
-    assert sorted(source.fetches) == [("Breakfast", REFERENCE), ("Lunch", REFERENCE)]
+    assert len(source.fetches) == 2
+    assert set(source.fetches) == {(Meal.LUNCH, REFERENCE), (Meal.BREAKFAST, REFERENCE)}
 
 
 def test_breakfast_read_reports_an_unconfigured_source_without_fetching() -> None:
@@ -120,7 +121,7 @@ def test_breakfast_read_reports_an_unconfigured_source_without_fetching() -> Non
 
 def test_breakfast_read_contains_source_errors() -> None:
     source = _source()
-    source.error = RuntimeError("offline")
+    source.fail(RuntimeError("offline"))
 
     result = WeekMenu(source).read_breakfast(REFERENCE)
 
