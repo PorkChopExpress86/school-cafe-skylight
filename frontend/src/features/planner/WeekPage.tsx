@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
+import BreakfastNote from "./BreakfastNote"
 import DaySection from "./DaySection"
 import HistoryPanel from "./HistoryPanel"
 import { useWeek } from "./usePlannerApi"
@@ -138,6 +139,7 @@ export default function WeekPage() {
           >
             <span>{interaction.week.result.ok ? "✅" : "⚠️"}</span>
             <div>{interaction.week.result.message}</div>
+            <BreakfastNote result={interaction.week.result} />
           </div>
         )}
 

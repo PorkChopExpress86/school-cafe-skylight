@@ -6,11 +6,13 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 from threading import Event
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.planner.models import MAKE_AT_HOME
+from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
 from lunch_planner.publication.publisher import MealPlanPublisher
 
@@ -21,7 +23,6 @@ class _StoredSitting:
     menu_date: str
     meal_category_id: str
     meal_recipe_id: str
-    notes: str = ""
 
 
 class InMemorySkylightAdapter:
@@ -44,9 +45,6 @@ class InMemorySkylightAdapter:
             raise RuntimeError("simulated category discovery failure")
         return "cat-lunch"
 
-    def resolve_breakfast_category_id(self) -> str:
-        return "cat-breakfast"
-
     def list_recipes(self) -> list[SkylightRecipe]:
         if self.fail_recipe_discovery:
             raise RuntimeError("simulated recipe discovery failure")
@@ -58,16 +56,9 @@ class InMemorySkylightAdapter:
         if menu_date in self.fail_list_dates:
             raise RuntimeError("simulated discovery failure")
         return [
-            SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id, notes=sitting.notes)
+            SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id)
             for sitting in self.sittings
             if sitting.menu_date == menu_date and sitting.meal_category_id == "cat-lunch"
-        ]
-
-    def list_breakfast_sittings(self, menu_date: str, _breakfast_id: str) -> list[SkylightSitting]:
-        return [
-            SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id, notes=sitting.notes)
-            for sitting in self.sittings
-            if sitting.menu_date == menu_date and sitting.meal_category_id == "cat-breakfast"
         ]
 
     def delete_sitting(self, sitting_id: str, menu_date: str) -> None:
@@ -104,29 +95,9 @@ class InMemorySkylightAdapter:
             menu_date=menu_date,
             meal_category_id=category_id,
             meal_recipe_id=recipe_id,
-            notes=notes,
         )
         self.sittings.append(sitting)
-        return SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id, notes=sitting.notes)
-
-    def update_sitting(
-        self,
-        sitting_id: str,
-        menu_date: str,
-        recipe_id: str,
-        notes: str = "",
-    ) -> SkylightSitting:
-        sitting = next(s for s in self.sittings if s.id == sitting_id)
-        self.sittings = [s for s in self.sittings if s.id != sitting_id]
-        updated = _StoredSitting(
-            id=sitting.id,
-            menu_date=menu_date,
-            meal_category_id=sitting.meal_category_id,
-            meal_recipe_id=recipe_id,
-            notes=notes or sitting.notes,
-        )
-        self.sittings.append(updated)
-        return SkylightSitting(id=updated.id, meal_recipe_id=updated.meal_recipe_id, notes=updated.notes)
+        return SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id)
 
     def close(self) -> None:
         self.closed = True
@@ -138,6 +109,29 @@ class InMemorySkylightAdapter:
     def seed(self, summary: str, menu_date: str) -> None:
         recipe = self.create_recipe(summary, "seeded", "cat-lunch")
         self.create_sitting(menu_date, "cat-lunch", recipe.id)
+
+
+class RecordingBreakfastPublication:
+    """Breakfast Publication seam that records each call and reports every date with one status."""
+
+    def __init__(self, status: str = "published", error: Exception | None = None) -> None:
+        self.status = status
+        self.error = error
+        self.calls: list[tuple[list[date], object]] = []
+
+    def publish(self, dates, adapter=None) -> list[BreakfastDateOutcome]:
+        self.calls.append((list(dates), adapter))
+        if self.error is not None:
+            raise self.error
+        return [BreakfastDateOutcome(menu_date=value.isoformat(), status=self.status) for value in dates]
+
+
+def _publisher(
+    db_path: Path,
+    adapter_factory: Callable[[], InMemorySkylightAdapter],
+    breakfast: RecordingBreakfastPublication | None = None,
+) -> MealPlanPublisher:
+    return MealPlanPublisher(db_path, adapter_factory, breakfast or RecordingBreakfastPublication())
 
 
 class BlockingSkylightAdapter(InMemorySkylightAdapter):
@@ -165,7 +159,7 @@ def test_publication_publishes_one_date_through_one_interface(tmp_path):
         conn.commit()
 
     skylight = InMemorySkylightAdapter()
-    publisher = MealPlanPublisher(db_path, lambda: skylight)
+    publisher = _publisher(db_path, lambda: skylight)
 
     result = publisher.publish([date(2026, 8, 24)])
 
@@ -190,7 +184,7 @@ def test_sitting_creation_failure_is_reported_for_one_kid(tmp_path):
     skylight = InMemorySkylightAdapter()
     skylight.fail_create_sitting_summaries.add("P- Cheese Pizza")
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     parker = result.date_outcomes[0].kid_outcomes[0]
     assert (result.date_outcomes[0].status, parker.status, parker.phase) == (
@@ -212,11 +206,11 @@ def test_overlapping_publication_is_rejected_as_busy(tmp_path):
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         first = executor.submit(
-            MealPlanPublisher(db_path, lambda: first_skylight).publish,
+            _publisher(db_path, lambda: first_skylight).publish,
             [date(2026, 8, 24)],
         )
         assert started.wait(timeout=2)
-        overlapping = MealPlanPublisher(db_path, lambda: second_skylight).publish([date(2026, 8, 24)])
+        overlapping = _publisher(db_path, lambda: second_skylight).publish([date(2026, 8, 24)])
         release.set()
         assert first.result(timeout=5).date_outcomes[0].status == "published"
 
@@ -231,7 +225,7 @@ def test_publication_replaces_exact_prefix_sittings_without_touching_family_entr
     skylight.seed("P- Old School Lunch", "2026-08-24")
     skylight.seed("Family Taco Night", "2026-08-24")
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     assert result.date_outcomes[0].deleted == 1
     assert skylight.summaries() == ["Family Taco Night"]
@@ -254,7 +248,7 @@ def test_stored_sitting_identifier_proves_ownership_without_a_prefix(tmp_path):
         )
         conn.commit()
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     assert result.date_outcomes[0].deleted == 1
     assert skylight.summaries() == []
@@ -275,7 +269,7 @@ def test_removal_failure_blocks_new_sittings_for_that_date(tmp_path):
     skylight.seed("P- Old School Lunch", "2026-08-24")
     skylight.fail_delete_ids.add(str(skylight.sittings[0].id))
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     assert result.date_outcomes[0].status == "blocked"
     assert result.date_outcomes[0].phase == "removal"
@@ -306,7 +300,7 @@ def test_removal_failure_clears_only_successfully_removed_sitting_state(tmp_path
         )
         conn.commit()
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     assert (result.date_outcomes[0].status, result.date_outcomes[0].deleted) == ("blocked", 1)
     with get_db(db_path) as conn:
@@ -352,7 +346,7 @@ def test_concurrent_selection_change_is_not_marked_published_by_a_stale_snapshot
             conn.commit()
 
     skylight.on_list_sittings = change_selection_after_snapshot
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     outcome = result.date_outcomes[0]
     assert (outcome.status, outcome.kid_outcomes[0].status, outcome.kid_outcomes[0].phase) == (
@@ -386,7 +380,7 @@ def test_discovery_failure_is_isolated_to_one_date(tmp_path):
     skylight = InMemorySkylightAdapter()
     skylight.fail_list_dates.add("2026-08-24")
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
     assert [(outcome.menu_date, outcome.status) for outcome in result.date_outcomes] == [
         ("2026-08-24", "blocked"),
@@ -401,7 +395,7 @@ def test_recipe_discovery_failure_blocks_every_requested_date(tmp_path):
     skylight = InMemorySkylightAdapter()
     skylight.fail_recipe_discovery = True
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
     assert [(outcome.status, outcome.phase) for outcome in result.date_outcomes] == [
         ("blocked", "discovery"),
@@ -416,7 +410,7 @@ def test_category_discovery_failure_returns_blocked_outcome(tmp_path):
     skylight = InMemorySkylightAdapter()
     skylight.fail_category_discovery = True
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     assert (result.date_outcomes[0].status, result.date_outcomes[0].phase) == (
         "blocked",
@@ -432,7 +426,7 @@ def test_connection_failure_blocks_every_requested_date(tmp_path):
     def fail_to_connect():
         raise RuntimeError("simulated login failure")
 
-    result = MealPlanPublisher(db_path, fail_to_connect).publish([date(2026, 8, 24), date(2026, 8, 25)])
+    result = _publisher(db_path, fail_to_connect).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
     assert [(outcome.status, outcome.phase) for outcome in result.date_outcomes] == [
         ("blocked", "connection"),
@@ -471,7 +465,7 @@ def test_publication_uses_one_frozen_snapshot_for_all_requested_dates(tmp_path):
 
     skylight.on_list_sittings = change_second_date_after_publication_starts
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
     second_date = result.date_outcomes[1]
     parker = next(kid for kid in second_date.kid_outcomes if kid.kid_name == "Parker")
@@ -496,7 +490,7 @@ def test_kid_creation_failure_produces_a_partial_date_outcome(tmp_path):
     skylight = InMemorySkylightAdapter()
     skylight.fail_create_recipe_summaries.add("K- Hot Dog")
 
-    result = MealPlanPublisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
+    result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
     outcome = result.date_outcomes[0]
     assert outcome.status == "partial"
@@ -507,31 +501,72 @@ def test_kid_creation_failure_produces_a_partial_date_outcome(tmp_path):
     assert skylight.summaries() == ["P- Cheese Pizza"]
 
 
-def test_publication_reasserts_school_breakfast_for_requested_dates(tmp_path):
-    from lunch_planner.menu_catalog import persistence as catalog_db
-    from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
-
-    db_path = tmp_path / "publication.db"
+def _seed_parker_pizza(db_path: Path) -> None:
     init_db(db_path)
-    d = date(2026, 8, 24)
-    catalog_items = [(d, "FRENCH TOAST STICKS", "BREAKFAST ENTREE")]
-    catalog_db.store_menu_items([(d, catalog_items)], db_path)
-
     with get_db(db_path) as conn:
         parker_id = conn.execute("SELECT id FROM kids WHERE name = 'Parker'").fetchone()["id"]
-        conn.execute(
+        conn.executemany(
             "INSERT INTO selections (kid_id, menu_date, selection) VALUES (?, ?, ?)",
-            (parker_id, "2026-08-24", "Cheese Pizza"),
+            [(parker_id, "2026-08-24", "Cheese Pizza"), (parker_id, "2026-08-25", "Cheese Pizza")],
         )
         conn.commit()
 
+
+def test_breakfast_receives_the_claimed_dates_and_the_shared_skylight_session(tmp_path):
+    db_path = tmp_path / "publication.db"
+    _seed_parker_pizza(db_path)
     skylight = InMemorySkylightAdapter()
-    publisher = MealPlanPublisher(db_path, lambda: skylight)
+    breakfast = RecordingBreakfastPublication()
 
-    result = publisher.publish([d])
+    result = _publisher(db_path, lambda: skylight, breakfast).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
-    assert result.date_outcomes[0].status == "published"
-    assert skylight.summaries() == ["French Toast Sticks", "P- Cheese Pizza"]
-    breakfast_sittings = [s for s in skylight.sittings if s.meal_category_id == "cat-breakfast"]
-    assert len(breakfast_sittings) == 1
-    assert breakfast_sittings[0].notes == SCHOOL_BREAKFAST_MARKER
+    assert breakfast.calls == [([date(2026, 8, 24), date(2026, 8, 25)], skylight)]
+    assert [(o.menu_date, o.status) for o in result.breakfast_outcomes] == [
+        ("2026-08-24", "published"),
+        ("2026-08-25", "published"),
+    ]
+    assert skylight.closed is True
+
+
+def test_breakfast_failure_leaves_the_selections_published(tmp_path):
+    db_path = tmp_path / "publication.db"
+    _seed_parker_pizza(db_path)
+    skylight = InMemorySkylightAdapter()
+
+    result = _publisher(db_path, lambda: skylight, RecordingBreakfastPublication(status="failed")).publish(
+        [date(2026, 8, 24)]
+    )
+
+    assert result.ok is True
+    assert [o.status for o in result.breakfast_outcomes] == ["failed"]
+
+
+def test_breakfast_that_raises_is_reported_as_failed_dates(tmp_path):
+    db_path = tmp_path / "publication.db"
+    _seed_parker_pizza(db_path)
+    skylight = InMemorySkylightAdapter()
+    breakfast = RecordingBreakfastPublication(error=RuntimeError("menu unavailable"))
+
+    result = _publisher(db_path, lambda: skylight, breakfast).publish([date(2026, 8, 24)])
+
+    assert result.ok is True
+    assert [(o.status, o.message) for o in result.breakfast_outcomes] == [
+        ("failed", "Breakfast Publication failed: menu unavailable")
+    ]
+    assert skylight.closed is True
+
+
+def test_breakfast_fails_without_a_skylight_session(tmp_path):
+    db_path = tmp_path / "publication.db"
+    _seed_parker_pizza(db_path)
+    breakfast = RecordingBreakfastPublication()
+
+    def fail_to_connect() -> InMemorySkylightAdapter:
+        raise RuntimeError("offline")
+
+    result = _publisher(db_path, fail_to_connect, breakfast).publish([date(2026, 8, 24)])
+
+    assert breakfast.calls == []
+    assert [(o.status, o.message) for o in result.breakfast_outcomes] == [
+        ("failed", "Could not connect to Skylight: offline")
+    ]

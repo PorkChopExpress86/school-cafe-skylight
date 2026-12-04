@@ -103,9 +103,24 @@ _Avoid_: Kid breakfast, morning entry
 The School Menu Source breakfast choices for a School Date.
 _Avoid_: Morning menu, breakfast list
 
+**Breakfast Special**:
+The one Display Text-resolved hot entree featured from a School Date's Breakfast
+Menu after daily staples are excluded, or a fixed fallback when only staples are
+served. A School Date has a Breakfast Special, no breakfast (a weekend or a
+weekday with no Breakfast Menu), or an unknown special when the School Menu
+Source could not be read. Every planner view and Breakfast Publication reads
+it through one rule.
+_Avoid_: Featured breakfast, hot item, daily breakfast
+
 **Breakfast Publication**:
 The one-way replacement of Owned Skylight Breakfast Sittings for requested dates from cleaned School Menu Source breakfast choices.
 _Avoid_: Breakfast sync, morning upload
+
+**Breakfast Publication Summary**:
+The per-status count of dates (published, updated, removed, skipped, failed)
+and the first failed date's error (or, without one, the first skip reason) from
+one Breakfast Publication, reported alongside a Menu Catalog Refresh or a Meal-plan Publication without changing their own result.
+_Avoid_: Breakfast status, breakfast log
 
 **Display Text**:
 The text a human sees for a stored menu description: an active Display Override on the raw text, else the cased text, else an Override on the cased text. One rule, resolved in one place, so the entree a Kid picked and the Skylight recipe summary written for it cannot disagree.

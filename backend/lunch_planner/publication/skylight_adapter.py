@@ -58,20 +58,15 @@ def published_skylight_config() -> dict[str, str]:
     return skylight_credentials().published()
 
 
+def skylight_configured() -> bool:
+    """Whether Skylight login credentials and the frame identifier are present."""
+    credentials = skylight_credentials()
+    return bool(credentials.email and credentials.password and credentials.frame_id)
+
+
 def skylight_frame_id() -> str:
     """Return the configured frame identifier without exposing credentials."""
     return skylight_credentials().frame_id
-
-
-def default_skylight_adapter() -> PyskylightAdapter | None:
-    """Return a configured Skylight adapter if credentials are present, else None."""
-    try:
-        creds = skylight_credentials()
-        if not creds.frame_id or not creds.email or not creds.password:
-            return None
-        return PyskylightAdapter(skylight_login(), creds.frame_id)
-    except Exception:  # noqa: BLE001
-        return None
 
 
 def skylight_login() -> SkylightClient:

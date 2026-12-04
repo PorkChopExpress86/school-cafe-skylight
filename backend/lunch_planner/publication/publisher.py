@@ -11,7 +11,7 @@ from typing import Protocol
 
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.publication import persistence as publication_persistence
-from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
+from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublication
 from lunch_planner.publication.models import (
     DatePublicationOutcome,
     DatePublicationStatus,
@@ -65,9 +65,15 @@ class SkylightAdapter(Protocol):
 class MealPlanPublisher:
     """Publish one frozen Selection snapshot through one Skylight adapter session."""
 
-    def __init__(self, db_path: Path, adapter_factory: Callable[[], SkylightAdapter]) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        adapter_factory: Callable[[], SkylightAdapter],
+        breakfast_publication: BreakfastPublication,
+    ) -> None:
         self._db_path = db_path
         self._adapter_factory = adapter_factory
+        self._breakfast_publication = breakfast_publication
 
     def publish(self, dates: Sequence[date]) -> PublicationResult:
         requested_dates = list(dict.fromkeys(dates))
@@ -83,13 +89,14 @@ class MealPlanPublisher:
             for value in busy_dates
         }
         if not claimed_dates:
-            return PublicationResult([outcomes_by_date[value.isoformat()] for value in requested_dates])
+            return PublicationResult([outcomes_by_date[value.isoformat()] for value in requested_dates], [])
 
         try:
             snapshots = publication_persistence.read_frozen_selections(self._db_path, claimed_dates)
             try:
                 adapter = self._adapter_factory()
             except Exception as exc:  # noqa: BLE001
+                message = f"Could not connect to Skylight: {exc}"
                 outcomes_by_date.update(
                     {
                         menu_date: DatePublicationOutcome(
@@ -97,12 +104,15 @@ class MealPlanPublisher:
                             status="blocked",
                             kid_outcomes=[],
                             phase="connection",
-                            message=f"Could not connect to Skylight: {exc}",
+                            message=message,
                         )
                         for menu_date in snapshots
                     }
                 )
-                return PublicationResult([outcomes_by_date[value.isoformat()] for value in requested_dates])
+                return PublicationResult(
+                    [outcomes_by_date[value.isoformat()] for value in requested_dates],
+                    _failed_breakfast(claimed_dates, message),
+                )
             try:
                 try:
                     lunch_id = adapter.resolve_lunch_category_id()
@@ -157,13 +167,16 @@ class MealPlanPublisher:
                                 for menu_date, rows in snapshots.items()
                             }
                         )
-                        try:
-                            BreakfastPublisher(self._db_path).publish(claimed_dates, adapter=adapter)
-                        except Exception:  # noqa: BLE001
-                            pass
+                try:
+                    breakfast_outcomes = list(self._breakfast_publication.publish(claimed_dates, adapter))
+                except Exception as exc:  # noqa: BLE001
+                    breakfast_outcomes = _failed_breakfast(claimed_dates, f"Breakfast Publication failed: {exc}")
             finally:
                 adapter.close()
-            return PublicationResult([outcomes_by_date[value.isoformat()] for value in requested_dates])
+            return PublicationResult(
+                [outcomes_by_date[value.isoformat()] for value in requested_dates],
+                breakfast_outcomes,
+            )
         finally:
             self._release_dates(claimed_dates)
 
@@ -341,3 +354,7 @@ class MealPlanPublisher:
             kid_outcomes=kid_outcomes,
             deleted=len(deleted_sitting_ids),
         )
+
+
+def _failed_breakfast(dates: Sequence[date], message: str) -> list[BreakfastDateOutcome]:
+    return [BreakfastDateOutcome(menu_date=value.isoformat(), status="failed", message=message) for value in dates]

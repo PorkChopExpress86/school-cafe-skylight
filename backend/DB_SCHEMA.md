@@ -70,7 +70,7 @@ Append-only activity log shown on the dashboard. Pruned to
 
 ### menu_items
 
-Cached entrees from the automated Sunday SchoolCafé sync. Only entrees are
+Cached entrees from the automated daily SchoolCafé sync. Only entrees are
 stored — the admin page lists exactly what's pickable.
 
 | Column | Type | Notes |
@@ -99,6 +99,7 @@ sync history and the automated scheduler's duplicate-attempt guard.
 | `items_stored` | INTEGER NOT NULL DEFAULT 0 | total entrees stored |
 | `weeks_covered` | TEXT NOT NULL DEFAULT `'[]'` | JSON array of week-start ISO dates |
 | `error` | TEXT NULL | error message on failure |
+| `breakfast_summary` | TEXT NULL | Breakfast Publication Summary line of a successful refresh; NULL for failed attempts and rows logged before it was added |
 
 **Index:** `idx_menu_sync_log_attempted_at` on `attempted_at`.
 
@@ -141,7 +142,8 @@ selection_history.kid_name  ←  kids.name (denormalized, no FK)
   `lunch_planner/planner/models.py`).
 - **WAL mode:** set once in `init_db` (`PRAGMA journal_mode = WAL`).
 - **Migrations:** additive only — `CREATE TABLE IF NOT EXISTS` plus
-  `PRAGMA table_info` checks (see the `kids.prefix` migration). No
+  `PRAGMA table_info` checks (see the `kids.prefix` and
+  `menu_sync_log.breakfast_summary` migrations). No
   destructive ALTERs.
 - **Corruption recovery:** if `app.db` is ever malformed (e.g. from
   concurrent host+container access), the schema above is the source of

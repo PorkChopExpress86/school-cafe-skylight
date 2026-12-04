@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from lunch_planner import main as fastapi_app  # noqa: E402
 from lunch_planner.planner import readback as planner_readback  # noqa: E402
 from lunch_planner.publication.skylight_adapter import SkylightCredentials  # noqa: E402
+from lunch_planner.school_menu.breakfast import read_breakfast_specials  # noqa: E402
 from lunch_planner.school_menu.models import DayMenu, MenuItem, get_week_dates  # noqa: E402
 from lunch_planner.school_menu.week_menu import WeekMenuRead  # noqa: E402
 
@@ -156,6 +157,12 @@ def app_module(tmp_path, monkeypatch):
         planner_readback,
         "read_week_menu",
         lambda _ref, _db_path: WeekMenuRead(week, None),
+    )
+    # Keep the Week Planner's Breakfast Special catalog-only so its live fallback never reaches SchoolCafe.
+    monkeypatch.setattr(
+        planner_readback,
+        "read_breakfast_specials",
+        lambda dates, db_path, *, live_fallback=False: read_breakfast_specials(dates, db_path),
     )
     # Patch the adapter's narrow providers: the published view is derived from
     # credentials inside skylight_adapter, so a leak would show up here.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from lunch_planner.publication.breakfast_publisher import BreakfastPublicationSummary
 from lunch_planner.publication.models import (
     DatePublicationOutcome,
     KidPublicationOutcome,
@@ -31,7 +32,8 @@ def test_projection_owns_the_complete_planner_status_mapping() -> None:
                     ),
                 ],
             )
-        ]
+        ],
+        [],
     )
 
     projected = project_publication(publication)[0]
@@ -50,13 +52,15 @@ def test_projected_outcome_builds_the_established_day_payload() -> None:
                 status="published",
                 kid_outcomes=[KidPublicationOutcome(1, "Parker", "Pizza", "published", sitting_id="sitting-1")],
             )
-        ]
+        ],
+        [],
     )
     controlled = PublicationControlResult(
         date_results=project_publication(publication),
         day_totals={"2026-08-24": 1},
         day_sent={"2026-08-24": 1},
         history=[],
+        breakfast=BreakfastPublicationSummary(),
     )
 
     payload = controlled.as_day_payload()

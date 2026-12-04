@@ -59,8 +59,8 @@ class WeekMenu:
         display = MenuItemDisplayRead.read(db_path)
         return WeekMenuRead(_display_week(source_week, display), config)
 
-    def read_breakfast(self, reference: date, db_path: Path | None = None) -> WeekMenuRead:
-        """Return one cached Week Breakfast Menu with current Display Overrides applied."""
+    def read_breakfast(self, reference: date) -> WeekMenuRead:
+        """Return one cached, undisplayed Week Breakfast Menu for the Breakfast Special module."""
         try:
             config = self._source.config()
         except Exception as exc:  # noqa: BLE001
@@ -69,9 +69,6 @@ class WeekMenu:
             return WeekMenuRead(None, None, "SCHOOL_ID not set in .env")
 
         breakfast_config = config.for_breakfast()
-        if not breakfast_config.serving_line:
-            return WeekMenuRead([], breakfast_config)
-
         monday = get_week_dates(reference)[0]
         source_week = self._cached_week(breakfast_config, monday)
         if source_week is None:
@@ -81,8 +78,7 @@ class WeekMenu:
                 return WeekMenuRead(None, breakfast_config, f"{type(exc).__name__}: {exc}")
             self._store_week(breakfast_config, monday, source_week)
 
-        display = MenuItemDisplayRead.read(db_path)
-        return WeekMenuRead(_display_week(source_week, display), breakfast_config)
+        return WeekMenuRead(source_week, breakfast_config)
 
     def _cached_week(self, config: SchoolCafeConfig, monday: date) -> list[DayMenu] | None:
         key = (config, monday.isoformat())
@@ -114,14 +110,10 @@ def _display_week(week: list[DayMenu], display: MenuItemDisplayRead) -> list[Day
     ]
 
 
-_default_week_menu = WeekMenu(SchoolCafeMenuSource())
+default_week_menu = WeekMenu(SchoolCafeMenuSource())
 
 
 def read_week_menu(reference: date, db_path: Path | None = None) -> WeekMenuRead:
     """Read through the process-wide Week Menu cache."""
-    return _default_week_menu.read(reference, db_path)
+    return default_week_menu.read(reference, db_path)
 
-
-def read_week_breakfast(reference: date, db_path: Path | None = None) -> WeekMenuRead:
-    """Read through the process-wide Week Breakfast Menu cache."""
-    return _default_week_menu.read_breakfast(reference, db_path)

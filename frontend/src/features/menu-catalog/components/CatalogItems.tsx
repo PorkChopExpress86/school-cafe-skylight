@@ -51,7 +51,7 @@ export function CatalogItems({ items, totalItemCount, searchQuery, isSaving, onS
                 <td className="block md:table-cell py-1.5 md:py-3 md:px-5 font-semibold text-slate-100">
                   <div className="flex flex-wrap items-center gap-2">
                     <span>{item.display_description}</span>
-                    {item.category?.toUpperCase().includes("BREAKFAST") && (
+                    {item.category.toUpperCase().includes("BREAKFAST") && (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-950/80 text-amber-300 border border-amber-800/60 shadow-sm">
                         Breakfast
                       </span>
