@@ -49,3 +49,7 @@ data/*
 # Agent checkpoint state
 .agents/checkpoint_*.json
 GEMINI.md
+
+# verification runs (.claude/skills/verify)
+.verify-evidence/
+.playwright-mcp/
