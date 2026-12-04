@@ -105,6 +105,12 @@ curl -s "https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems?Scho
   -H "Accept: application/json"
 ```
 
+Or run the inspection tool from `backend/`, which requests the `ByGrade` endpoint. `--meal` picks the Meal (`lunch` by default, or `breakfast`) and with it the default serving line and `MealType`; `--serving-line` overrides that serving line:
+
+```bash
+python -m tools.school_menu_inspect --school-id YOUR_SCHOOL_ID --meal breakfast --date 2026-08-24
+```
+
 ---
 
 ## 6. Reusable Python Implementation
@@ -122,8 +128,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from enum import Enum
 from typing import Any
 import httpx
+
+
+class Meal(Enum):
+    """A school meal read from SchoolCafé."""
+
+    LUNCH = "lunch"
+    BREAKFAST = "breakfast"
+
+
+# SchoolCafé's own MealType query value for each Meal
+MEAL_TYPES = {Meal.LUNCH: "Lunch", Meal.BREAKFAST: "Breakfast"}
 
 
 @dataclass(frozen=True)
@@ -131,27 +149,29 @@ class SchoolCafeConfig:
     """Configuration parameters for querying SchoolCafé API."""
 
     school_id: str
-    serving_line: str = "1"
-    meal_type: str = "Lunch"
+    lunch_serving_line: str = "TD Lunch Elementary"
+    breakfast_serving_line: str = "Breakfast - ELE"
 
 
-def build_schoolcafe_url(config: SchoolCafeConfig, target_date: date) -> str:
+def build_schoolcafe_url(config: SchoolCafeConfig, meal: Meal, target_date: date) -> str:
     """Build the request URL for the SchoolCafé weekly menu endpoint.
 
     Args:
         config: SchoolCafé configuration instance containing identifiers.
+        meal: Meal to request; selects the serving line and SchoolCafé MealType.
         target_date: Target date to fetch weekly menu for.
 
     Returns:
         Formatted endpoint URL with query parameters.
     """
     formatted_date = target_date.strftime("%Y-%m-%d")
+    serving_line = config.breakfast_serving_line if meal is Meal.BREAKFAST else config.lunch_serving_line
     return (
         "https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems"
         f"?SchoolId={config.school_id}"
         f"&ServingDate={formatted_date}"
-        f"&ServingLine={config.serving_line}"
-        f"&MealType={config.meal_type}"
+        f"&ServingLine={serving_line}"
+        f"&MealType={MEAL_TYPES[meal]}"
     )
 
 
@@ -222,11 +242,12 @@ def format_schoolcafe_menu(menu_json: dict[str, Any], target_date: date) -> str 
     return content
 
 
-def fetch_schoolcafe_menu(config: SchoolCafeConfig, target_date: date) -> str | None:
-    """Fetch and format the SchoolCafé menu for a specific target date.
+def fetch_schoolcafe_menu(config: SchoolCafeConfig, meal: Meal, target_date: date) -> str | None:
+    """Fetch and format the SchoolCafé menu for one Meal on a specific target date.
 
     Args:
         config: SchoolCafé configuration instance.
+        meal: Meal to fetch.
         target_date: Date for which to retrieve the menu.
 
     Returns:
@@ -235,7 +256,7 @@ def fetch_schoolcafe_menu(config: SchoolCafeConfig, target_date: date) -> str | 
     Raises:
         httpx.HTTPError: If network or HTTP request fails.
     """
-    url = build_schoolcafe_url(config, target_date)
+    url = build_schoolcafe_url(config, meal, target_date)
     headers = {"Accept": "application/json"}
 
     with httpx.Client(timeout=10.0) as client:
@@ -248,9 +269,9 @@ def fetch_schoolcafe_menu(config: SchoolCafeConfig, target_date: date) -> str | 
 
 if __name__ == "__main__":
     # Example usage:
-    demo_config = SchoolCafeConfig(school_id="12345", serving_line="1", meal_type="Lunch")
+    demo_config = SchoolCafeConfig(school_id="12345")
     today = date.today()
-    menu = fetch_schoolcafe_menu(demo_config, today)
+    menu = fetch_schoolcafe_menu(demo_config, Meal.LUNCH, today)
     if menu:
         print(f"Menu for {today}:\n{menu}")
     else:

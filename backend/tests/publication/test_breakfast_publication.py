@@ -17,6 +17,7 @@ from lunch_planner.publication.breakfast_publisher import (
 )
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Special, Unknown
+from lunch_planner.school_menu.models import Meal
 
 MENU_DATE = "2026-08-12"
 
@@ -50,7 +51,7 @@ def _owned(skylight: InMemorySkylightAdapter) -> list[StoredSitting]:
 
 
 def test_special_publishes_owned_breakfast_sitting_beside_family_entries(monkeypatch, tmp_path: Path, skylight):
-    family_sitting = skylight.seed("Grandma's Waffles", MENU_DATE, meal="Breakfast", notes="Family breakfast")
+    family_sitting = skylight.seed("Grandma's Waffles", MENU_DATE, meal=Meal.BREAKFAST, notes="Family breakfast")
 
     outcome = _publish(monkeypatch, tmp_path, skylight, Special("French Toast Sticks"))
 
@@ -66,9 +67,9 @@ def test_special_publishes_owned_breakfast_sitting_beside_family_entries(monkeyp
 
 
 def test_special_replaces_changed_owned_sitting_and_removes_duplicates(monkeypatch, tmp_path: Path, skylight):
-    family_sitting = skylight.seed("Grandma's Waffles", MENU_DATE, meal="Breakfast", notes="Family breakfast")
-    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
-    skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    family_sitting = skylight.seed("Grandma's Waffles", MENU_DATE, meal=Meal.BREAKFAST, notes="Family breakfast")
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
+    skylight.seed("Old Breakfast Item", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
 
     outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
 
@@ -81,7 +82,7 @@ def test_special_replaces_changed_owned_sitting_and_removes_duplicates(monkeypat
 
 
 def test_failed_replacement_create_keeps_old_sitting_and_reports_failed(monkeypatch, tmp_path: Path, skylight):
-    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
     skylight.fail("create_sitting")
 
     outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
@@ -98,7 +99,7 @@ def test_failed_replacement_create_keeps_old_sitting_and_reports_failed(monkeypa
 def test_failed_delete_of_replaced_sitting_leaves_duplicate_that_next_run_removes(
     monkeypatch, tmp_path: Path, skylight, caplog
 ):
-    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    old = skylight.seed("Old Breakfast Item", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
     skylight.fail("delete_sitting", old.id)
 
     with caplog.at_level(logging.WARNING, logger=breakfast_publisher.__name__):
@@ -118,7 +119,7 @@ def test_failed_delete_of_replaced_sitting_leaves_duplicate_that_next_run_remove
 
 
 def test_matching_owned_sitting_is_left_alone(monkeypatch, tmp_path: Path, skylight):
-    prior = skylight.seed("Breakfast Taco", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    prior = skylight.seed("Breakfast Taco", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
 
     outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
 
@@ -138,8 +139,8 @@ def test_failed_sitting_creation_reports_failed_date(monkeypatch, tmp_path: Path
 
 
 def test_no_breakfast_removes_owned_sittings_and_leaves_family_entries(monkeypatch, tmp_path: Path, skylight):
-    family_sitting = skylight.seed("Saturday Bagels", MENU_DATE, meal="Breakfast")
-    skylight.seed("Stale School Special", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    family_sitting = skylight.seed("Saturday Bagels", MENU_DATE, meal=Meal.BREAKFAST)
+    skylight.seed("Stale School Special", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
 
     outcome = _publish(monkeypatch, tmp_path, skylight, NoBreakfast())
 
@@ -148,7 +149,7 @@ def test_no_breakfast_removes_owned_sittings_and_leaves_family_entries(monkeypat
 
 
 def test_no_breakfast_without_owned_sitting_is_skipped(monkeypatch, tmp_path: Path, skylight):
-    family_sitting = skylight.seed("Saturday Bagels", MENU_DATE, meal="Breakfast")
+    family_sitting = skylight.seed("Saturday Bagels", MENU_DATE, meal=Meal.BREAKFAST)
 
     outcome = _publish(monkeypatch, tmp_path, skylight, NoBreakfast())
 
@@ -157,7 +158,7 @@ def test_no_breakfast_without_owned_sitting_is_skipped(monkeypatch, tmp_path: Pa
 
 
 def test_unknown_marks_date_failed_and_keeps_existing_owned_sitting(monkeypatch, tmp_path: Path, skylight):
-    prior = skylight.seed("Existing Special", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
+    prior = skylight.seed("Existing Special", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
 
     outcome = _publish(monkeypatch, tmp_path, skylight, Unknown("HTTP 503 Service Unavailable"))
 
