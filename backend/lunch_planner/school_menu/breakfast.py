@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from lunch_planner.menu_catalog.display import cased_menu_item, clean_menu_description
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.menu_catalog.persistence import fetch_breakfast_items_for_dates
+from lunch_planner.school_menu.models import get_week_dates
 from lunch_planner.school_menu.week_menu import WeekMenu, _default_week_menu
 
 if TYPE_CHECKING:
@@ -107,23 +108,47 @@ class BreakfastSpecials:
     def __init__(self, week_menu: WeekMenu) -> None:
         self._week_menu = week_menu
 
-    def read(self, dates: Iterable[date], db_path: Path | None = None) -> dict[date, BreakfastSpecialResult]:
-        """Return each School Date's Breakfast Special from the Menu Catalog."""
+    def read(
+        self, dates: Iterable[date], db_path: Path | None = None, *, live_fallback: bool = False
+    ) -> dict[date, BreakfastSpecialResult]:
+        """Return each School Date's Breakfast Special, reading the live Breakfast Menu only when asked."""
         requested = list(dict.fromkeys(dates))
         school_dates = [school_date for school_date in requested if school_date.weekday() < 5]
         catalog = fetch_breakfast_items_for_dates([school_date.isoformat() for school_date in school_dates], db_path)
+        missing = [school_date for school_date in school_dates if not catalog.get(school_date.isoformat())]
+        live = self._read_live(missing) if live_fallback else {}
         display = MenuItemDisplayRead.read(db_path)
         results: dict[date, BreakfastSpecialResult] = dict.fromkeys(requested, NoBreakfast())
         for school_date in school_dates:
-            special = resolve_featured_breakfast_special(catalog.get(school_date.isoformat()), display=display)
+            items = catalog.get(school_date.isoformat()) or live.get(school_date)
+            if isinstance(items, Unknown):
+                results[school_date] = items
+                continue
+            special = resolve_featured_breakfast_special(items, display=display)
             if special is not None:
                 results[school_date] = Special(special)
         return results
+
+    def _read_live(self, school_dates: list[date]) -> dict[date, list[str] | Unknown]:
+        live: dict[date, list[str] | Unknown] = {}
+        for school_date in school_dates:
+            if school_date in live:
+                continue
+            week = self._week_menu.read_breakfast(school_date)
+            week_dates = get_week_dates(school_date)
+            if week.error is not None:
+                live.update(dict.fromkeys(week_dates, Unknown(week.error)))
+                continue
+            live.update(dict.fromkeys(week_dates, []))
+            live.update({day.date: [item.description for item in day.entrees] for day in week.days or ()})
+        return live
 
 
 _default_breakfast_specials = BreakfastSpecials(_default_week_menu)
 
 
-def read_breakfast_specials(dates: Iterable[date], db_path: Path | None = None) -> dict[date, BreakfastSpecialResult]:
+def read_breakfast_specials(
+    dates: Iterable[date], db_path: Path | None = None, *, live_fallback: bool = False
+) -> dict[date, BreakfastSpecialResult]:
     """Read through the process-wide Breakfast Special module."""
-    return _default_breakfast_specials.read(dates, db_path)
+    return _default_breakfast_specials.read(dates, db_path, live_fallback=live_fallback)

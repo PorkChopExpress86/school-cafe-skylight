@@ -203,7 +203,7 @@ def test_network_or_fetch_error_preserves_existing_owned_sitting_and_marks_faile
     monkeypatch.setattr(
         breakfast_publisher,
         "read_week_breakfast",
-        lambda _d, _path: WeekMenuRead(days=None, source_config=None, error="HTTP 503 Service Unavailable"),
+        lambda _d: WeekMenuRead(days=None, source_config=None, error="HTTP 503 Service Unavailable"),
     )
 
     publisher = BreakfastPublisher(db_path, lambda: PyskylightAdapter(client, "frame-1"))
@@ -241,7 +241,7 @@ def test_breakfast_publisher_uses_day_entrees_for_fallback(monkeypatch, tmp_path
     monkeypatch.setattr(
         breakfast_publisher,
         "read_week_breakfast",
-        lambda _d, _path: WeekMenuRead(days=week_days, source_config=None),
+        lambda _d: WeekMenuRead(days=week_days, source_config=None),
     )
 
     publisher = BreakfastPublisher(db_path, lambda: PyskylightAdapter(client, "frame-1"))

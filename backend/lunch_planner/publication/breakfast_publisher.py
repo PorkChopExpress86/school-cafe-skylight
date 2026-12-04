@@ -135,7 +135,7 @@ class BreakfastPublisher:
         fetch_error: str | None = None
         if not items and target_date.weekday() < 5:
             try:
-                week_menu = read_week_breakfast(target_date, self._db_path)
+                week_menu = read_week_breakfast(target_date)
                 if week_menu.error:
                     fetch_error = week_menu.error
                 elif week_menu.days is not None:
