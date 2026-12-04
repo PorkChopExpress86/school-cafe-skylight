@@ -116,6 +116,12 @@ _Avoid_: Featured breakfast, hot item, daily breakfast
 The one-way replacement of Owned Skylight Breakfast Sittings for requested dates from cleaned School Menu Source breakfast choices.
 _Avoid_: Breakfast sync, morning upload
 
+**Breakfast Publication Summary**:
+The per-status count of dates (published, updated, removed, skipped, failed)
+and the first error from one Breakfast Publication, reported alongside a Menu
+Catalog Refresh or a Meal-plan Publication without changing their own result.
+_Avoid_: Breakfast status, breakfast log
+
 **Display Text**:
 The text a human sees for a stored menu description: an active Display Override on the raw text, else the cased text, else an Override on the cased text. One rule, resolved in one place, so the entree a Kid picked and the Skylight recipe summary written for it cannot disagree.
 _Avoid_: Formatted name, pretty text, title case
