@@ -7,19 +7,18 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.publication.skylight_adapter import (
     PyskylightAdapter,
+    SkylightAdapter,
     skylight_configured,
     skylight_frame_id,
     skylight_login,
 )
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Unknown, read_breakfast_specials
-
-if TYPE_CHECKING:
-    from lunch_planner.publication.publisher import SkylightAdapter
+from lunch_planner.school_menu.models import Meal
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +147,7 @@ class BreakfastPublisher:
         adapter: SkylightAdapter,
     ) -> list[BreakfastDateOutcome]:
         try:
-            breakfast_id = adapter.resolve_breakfast_category_id()
+            breakfast_id = adapter.resolve_category_id(Meal.BREAKFAST)
         except Exception as exc:  # noqa: BLE001
             return [
                 BreakfastDateOutcome(
@@ -204,7 +203,7 @@ class BreakfastPublisher:
         special = None if isinstance(result, NoBreakfast) else result.text
 
         try:
-            sittings = adapter.list_breakfast_sittings(menu_date, breakfast_id)
+            sittings = adapter.list_sittings(menu_date, breakfast_id)
         except Exception as exc:  # noqa: BLE001
             return BreakfastDateOutcome(
                 menu_date=menu_date,

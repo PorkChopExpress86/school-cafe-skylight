@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
+from lunch_planner.school_menu.models import Meal
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,7 @@ class InMemorySkylightAdapter:
 
     ``fail(operation, key)`` makes the named adapter operation raise. Without a key every
     call fails; with one, only calls about that key: the sitting ID for ``delete_sitting``,
-    the date for sitting listings, and the recipe summary for
+    the Meal value for ``resolve_category_id``, the date for ``list_sittings``, and the recipe summary for
     ``create_recipe`` and ``create_sitting``.
     """
 
@@ -69,23 +70,21 @@ class InMemorySkylightAdapter:
 
     # --- adapter interface ------------------------------------------------
 
-    def resolve_lunch_category_id(self) -> str | None:
-        self._check("resolve_lunch_category_id")
-        return self._category_id("Lunch")
-
-    def resolve_breakfast_category_id(self) -> str | None:
-        self._check("resolve_breakfast_category_id")
-        return self._category_id("Breakfast")
+    def resolve_category_id(self, meal: Meal) -> str | None:
+        self._check("resolve_category_id", meal.value)
+        return next((cid for label, cid in self.categories.items() if label.lower() == meal.value), None)
 
     def list_recipes(self) -> list[SkylightRecipe]:
         self._check("list_recipes")
         return list(self.recipes)
 
-    def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]:
-        return self._list_sittings("list_lunch_sittings", menu_date, lunch_id)
-
-    def list_breakfast_sittings(self, menu_date: str, breakfast_id: str) -> list[SkylightSitting]:
-        return self._list_sittings("list_breakfast_sittings", menu_date, breakfast_id)
+    def list_sittings(self, menu_date: str, category_id: str) -> list[SkylightSitting]:
+        if self.on_list_sittings is not None:
+            self.on_list_sittings(menu_date)
+        self._check("list_sittings", menu_date)
+        return [
+            _translated(s) for s in self.sittings if s.menu_date == menu_date and s.category_id == category_id
+        ]
 
     def delete_sitting(self, sitting_id: str, menu_date: str) -> None:
         self._check("delete_sitting", sitting_id)
@@ -111,17 +110,6 @@ class InMemorySkylightAdapter:
     def _check(self, operation: str, key: str | None = None) -> None:
         if (operation, None) in self._failures or (key is not None and (operation, key) in self._failures):
             raise RuntimeError(f"simulated {operation} failure")
-
-    def _category_id(self, meal: str) -> str | None:
-        return next((cid for label, cid in self.categories.items() if label.lower() == meal.lower()), None)
-
-    def _list_sittings(self, operation: str, menu_date: str, category_id: str) -> list[SkylightSitting]:
-        if self.on_list_sittings is not None:
-            self.on_list_sittings(menu_date)
-        self._check(operation, menu_date)
-        return [
-            _translated(s) for s in self.sittings if s.menu_date == menu_date and s.category_id == category_id
-        ]
 
     def _new_id(self, kind: str) -> str:
         self._next_id += 1

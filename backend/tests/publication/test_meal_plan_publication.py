@@ -47,11 +47,11 @@ class BlockingSkylightAdapter(InMemorySkylightAdapter):
         self.started = started
         self.release = release
 
-    def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]:
+    def list_sittings(self, menu_date: str, category_id: str) -> list[SkylightSitting]:
         self.started.set()
         if not self.release.wait(timeout=5):
             raise RuntimeError("test timed out waiting to release publication")
-        return super().list_lunch_sittings(menu_date, lunch_id)
+        return super().list_sittings(menu_date, category_id)
 
 
 def test_publication_publishes_one_date_through_one_interface(tmp_path):
@@ -285,7 +285,7 @@ def test_discovery_failure_is_isolated_to_one_date(tmp_path):
         conn.commit()
 
     skylight = InMemorySkylightAdapter()
-    skylight.fail("list_lunch_sittings", "2026-08-24")
+    skylight.fail("list_sittings", "2026-08-24")
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
@@ -315,7 +315,7 @@ def test_category_discovery_failure_returns_blocked_outcome(tmp_path):
     db_path = tmp_path / "publication.db"
     init_db(db_path)
     skylight = InMemorySkylightAdapter()
-    skylight.fail("resolve_lunch_category_id")
+    skylight.fail("resolve_category_id", "lunch")
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
