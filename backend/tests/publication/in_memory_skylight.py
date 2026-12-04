@@ -8,7 +8,7 @@ of the production adapter itself use the fake pyskylight client in conftest.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
 
@@ -28,8 +28,8 @@ class InMemorySkylightAdapter:
     """Skylight calendar held in memory, with meal categories keyed by Meal label.
 
     ``fail(operation, key)`` makes the named adapter operation raise. Without a key every
-    call fails; with one, only calls about that key: the sitting ID for ``delete_sitting``
-    and ``update_sitting``, the date for sitting listings, and the recipe summary for
+    call fails; with one, only calls about that key: the sitting ID for ``delete_sitting``,
+    the date for sitting listings, and the recipe summary for
     ``create_recipe`` and ``create_sitting``.
     """
 
@@ -46,6 +46,10 @@ class InMemorySkylightAdapter:
 
     def fail(self, operation: str, key: str | None = None) -> None:
         self._failures.add((operation, key))
+
+    def recover(self, operation: str, key: str | None = None) -> None:
+        """Undo an earlier ``fail(operation, key)``."""
+        self._failures.discard((operation, key))
 
     def seed(self, summary: str, menu_date: str, meal: str = "Lunch", notes: str = "") -> StoredSitting:
         """A recipe and sitting already on the calendar before publication runs."""
@@ -98,13 +102,6 @@ class InMemorySkylightAdapter:
         self._check("create_sitting", self.summary_of(sitting))
         self.sittings.append(sitting)
         return _translated(sitting)
-
-    def update_sitting(self, sitting_id: str, menu_date: str, recipe_id: str, notes: str = "") -> SkylightSitting:
-        self._check("update_sitting", sitting_id)
-        [current] = [s for s in self.sittings if s.id == sitting_id and s.menu_date == menu_date]
-        updated = replace(current, recipe_id=recipe_id, notes=notes)
-        self.sittings = [updated if s is current else s for s in self.sittings]
-        return _translated(updated)
 
     def close(self) -> None:
         self.closed = True
