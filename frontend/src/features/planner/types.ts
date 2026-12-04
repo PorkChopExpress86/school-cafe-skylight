@@ -27,4 +27,5 @@ export interface PublicationKidResult { kid_name: string; menu_date?: string; se
 export interface SendResult {
   ok: boolean; message: string; sent: number; deleted: number; skipped: number; errors: string[]
   results: PublicationKidResult[]; day_totals?: Record<string, number>; day_sent?: Record<string, number>; history?: HistoryItem[]
+  breakfast: { ok: boolean; message: string }
 }

@@ -1,3 +1,4 @@
+import BreakfastNote from "./BreakfastNote"
 import type { SendResult } from "./types"
 
 interface PublicationButtonProps {
@@ -36,11 +37,14 @@ export default function PublicationButton({ menuDate, total, sentCount, result, 
           </>
         )}
       </button>
-      <div className="text-xs font-medium">
+      <div className="text-xs font-medium flex flex-wrap items-center gap-1.5">
         {result ? (
-          <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${result.ok ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-amber-950/80 text-amber-300 border border-amber-800/60"}`}>
-            {result.message}
-          </span>
+          <>
+            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${result.ok ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60" : "bg-amber-950/80 text-amber-300 border border-amber-800/60"}`}>
+              {result.message}
+            </span>
+            <BreakfastNote result={result} />
+          </>
         ) : total ? (
           <span className="text-slate-400 font-mono text-[11px] bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700/80">
             {sentCount}/{total} sent

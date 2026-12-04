@@ -63,6 +63,11 @@ class BreakfastPublicationSummary:
         )
 
     @property
+    def ok(self) -> bool:
+        """True unless some date failed; skipped dates (e.g. Skylight not configured) are not failures."""
+        return self.failed == 0
+
+    @property
     def message(self) -> str:
         """Human-readable summary, e.g. ``Breakfast: 15 updated, 2 failed (first error)``."""
         counts = [
@@ -81,9 +86,16 @@ class BreakfastPublicationSummary:
 
 
 class BreakfastPublication(Protocol):
-    """The link through which a Menu Catalog Refresh publishes school breakfast."""
+    """The link through which a Menu Catalog Refresh or Meal-plan Publication publishes school breakfast.
 
-    def publish(self, dates: Sequence[date]) -> Sequence[BreakfastDateOutcome]: ...
+    Meal-plan Publication passes its open Skylight session as ``adapter``; without one, a session is opened.
+    """
+
+    def publish(
+        self,
+        dates: Sequence[date],
+        adapter: SkylightAdapter | None = None,
+    ) -> Sequence[BreakfastDateOutcome]: ...
 
 
 class BreakfastPublisher:

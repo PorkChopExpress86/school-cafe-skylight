@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from lunch_planner.publication.breakfast_publisher import default_breakfast_publication
 from lunch_planner.publication.control import PublicationControl
 from lunch_planner.school_menu.models import get_week_dates
 
@@ -36,16 +37,20 @@ def create_router(
     """Create the Meal-plan Publication router with external provider seams."""
     router = APIRouter(prefix="/api")
 
+    def _control() -> PublicationControl:
+        db_path = database_path()
+        return PublicationControl(db_path, frame_id, login, default_breakfast_publication(db_path))
+
     @router.post("/send-day")
     def publish_day(request: SendDayRequest) -> dict:
         _parse_menu_date(request.menu_date)
-        control = PublicationControl(database_path(), frame_id, login)
+        control = _control()
         return control.publish([date_cls.fromisoformat(request.menu_date)]).as_day_payload()
 
     @router.post("/send-week")
     def publish_week(request: SendWeekRequest) -> dict:
         reference = _parse_week_reference(request.date)
-        control = PublicationControl(database_path(), frame_id, login)
+        control = _control()
         return control.publish(get_week_dates(reference)).as_week_payload()
 
     return router

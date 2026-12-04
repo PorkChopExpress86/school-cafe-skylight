@@ -238,6 +238,32 @@ describe("Month Planner Readback calendar", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/week?date=2026-08-12", expect.any(Object))
   })
 
+  it.each([
+    [false, true],
+    [true, false],
+  ])("shows the amber breakfast note beside a week publication only when breakfast failed (breakfast ok: %s)", async (breakfastOk, noteShown) => {
+    const weekData = {
+      week: [], kids: [], selections: {}, day_totals: {}, day_sent: {}, history: [],
+      ref: "2026-08-12", prev_week: "2026-08-05", next_week: "2026-08-19", today: "2026-08-12",
+      school_cfg: null, skylight_cfg: null, menu_error: null,
+    }
+    const sendResult = {
+      ok: true, message: "Sent 2 meals across 5 days to Skylight.", sent: 2, deleted: 0, skipped: 0, errors: [], results: [],
+      breakfast: { ok: breakfastOk, message: breakfastOk ? "Breakfast: 5 updated" : "Breakfast: 5 failed (Skylight offline)" },
+    }
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const path = typeof input === "string" ? input : input.toString()
+      const body = path === "/api/send-week" ? sendResult : weekData
+      return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } })
+    }))
+
+    renderWeekPage("/?date=2026-08-12")
+    fireEvent.click(await screen.findByRole("button", { name: /Send Week to Skylight/ }))
+
+    await screen.findByText("Sent 2 meals across 5 days to Skylight.")
+    expect(screen.queryByRole("note")?.textContent ?? null).toBe(noteShown ? "Breakfast: 5 failed (Skylight offline)" : null)
+  })
+
   it("shows an optimistic checkmark immediately and displays a toast if selection fails", async () => {
     const weekData = {
       week: [

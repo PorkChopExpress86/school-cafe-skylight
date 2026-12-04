@@ -8,6 +8,7 @@ from conftest import FakeSkylightClient
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
+from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
 
 
@@ -23,7 +24,9 @@ def test_control_returns_normalized_publication_and_refreshed_readback(tmp_path)
         conn.commit()
 
     client = FakeSkylightClient()
-    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client).publish([date(2026, 8, 24)])
+    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
+        [date(2026, 8, 24)]
+    )
 
     assert controlled.error is None
     assert controlled.date_results[0].ok is True
@@ -56,7 +59,9 @@ def test_control_reports_missing_frame_without_logging_in(tmp_path):
         )
         conn.commit()
 
-    controlled = PublicationControl(db_path, lambda: "", login).publish([date(2026, 8, 24)])
+    controlled = PublicationControl(db_path, lambda: "", login, BreakfastPublisher(db_path)).publish(
+        [date(2026, 8, 24)]
+    )
 
     assert controlled.error == "SKYLIGHT_FRAME_ID is not set in .env."
     assert controlled.date_results == []
@@ -64,6 +69,10 @@ def test_control_reports_missing_frame_without_logging_in(tmp_path):
     assert controlled.day_sent == {"2026-08-24": 0}
     assert controlled.history == []
     assert controlled.as_day_payload()["day_totals"] == {"2026-08-24": 1}
+    assert controlled.as_day_payload()["breakfast"] == {
+        "ok": True,
+        "message": "Breakfast: 1 skipped (Skylight not configured)",
+    }
     assert login_called is False
 
 
@@ -101,7 +110,7 @@ def test_control_reports_multi_date_make_at_home_and_partial_outcomes(tmp_path):
 
     client = FakeSkylightClient()
     client.fail_create_recipe_for.add("K- Hot Dog")
-    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client).publish(
+    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
         [date(2026, 8, 24), date(2026, 8, 25)]
     )
 
@@ -140,7 +149,42 @@ def test_control_preserves_unowned_sittings(tmp_path):
     client = FakeSkylightClient()
     client.seed("P- Old School Lunch")
     client.seed("Family Taco Night")
-    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client).publish([date(2026, 8, 12)])
+    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
+        [date(2026, 8, 12)]
+    )
 
     assert controlled.date_results[0].deleted == 1
     assert client.summaries() == ["Family Taco Night", "P- Cheese Pizza"]
+
+
+def test_breakfast_failure_is_reported_beside_published_selections(tmp_path):
+    db_path = tmp_path / "publication-control.db"
+    init_db(db_path)
+    with get_db(db_path) as conn:
+        parker_id = conn.execute("SELECT id FROM kids WHERE name = 'Parker'").fetchone()["id"]
+        conn.execute(
+            "INSERT INTO selections (kid_id, menu_date, selection) VALUES (?, ?, ?)",
+            (parker_id, "2026-08-24", "Cheese Pizza"),
+        )
+        conn.commit()
+
+    client = FakeSkylightClient()  # Has no Breakfast meal category, so every breakfast date fails.
+    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
+        [date(2026, 8, 24)]
+    )
+
+    for payload in (controlled.as_day_payload(), controlled.as_week_payload()):
+        assert payload["ok"] is True
+        assert payload["breakfast"] == {
+            "ok": False,
+            "message": "Breakfast: 1 failed (Could not find a 'Breakfast' meal category on this Skylight frame.)",
+        }
+
+
+def test_publish_routes_include_the_breakfast_result(client):
+    day = client.post("/api/send-day", json={"menu_date": "2026-08-12"}).json()
+    week = client.post("/api/send-week", json={"date": "2026-08-12"}).json()
+
+    for payload in (day, week):
+        assert set(payload["breakfast"]) == {"ok", "message"}
+        assert payload["breakfast"]["message"].startswith("Breakfast: ")
