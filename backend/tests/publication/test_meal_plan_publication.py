@@ -8,11 +8,25 @@ from dataclasses import dataclass
 from datetime import date
 from threading import Event
 
+import pytest
+
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.planner.models import MAKE_AT_HOME
+from lunch_planner.publication import breakfast_publisher
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
 from lunch_planner.publication.publisher import MealPlanPublisher
+from lunch_planner.school_menu.breakfast import read_breakfast_specials
+
+
+@pytest.fixture(autouse=True)
+def _catalog_only_breakfast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the Breakfast Special live fallback from reaching SchoolCafe."""
+    monkeypatch.setattr(
+        breakfast_publisher,
+        "read_breakfast_specials",
+        lambda dates, db_path, *, live_fallback=False: read_breakfast_specials(dates, db_path),
+    )
 
 
 @dataclass(frozen=True)

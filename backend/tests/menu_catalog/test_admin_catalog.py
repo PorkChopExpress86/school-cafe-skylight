@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from fastapi.testclient import TestClient
 
-from lunch_planner.menu_catalog.refresh import MenuCatalogRefreshResult
+from lunch_planner.application import create_app
+from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh
+from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome
+from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig
 
 
 def _store_menu_item(app_module, menu_date: str, description: str, category: str = "LUNCH ENTREE") -> None:
@@ -54,23 +57,41 @@ def test_admin_returns_unique_display_resolved_catalog(client, app_module):
     assert cleared_catalog["items"][0]["display_description"] == "Cheese Pizza"
 
 
-def test_manual_refresh_route_projects_the_shared_typed_outcome(client, app_module, monkeypatch):
-    expected = MenuCatalogRefreshResult(datetime(2026, 8, 25, 18), "refreshed", "Refreshed catalog.")
+def test_manual_refresh_route_appends_the_breakfast_publication_summary(tmp_path):
+    class Source:
+        def config(self):
+            return SchoolCafeConfig("school-1")
 
-    class Refresh:
-        def refresh(self):
-            return expected
+        def fetch_week(self, _config, week_start):
+            return [DayMenu(week_start, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])]
 
-    monkeypatch.setattr(
-        app_module,
-        "default_menu_catalog_refresh",
-        lambda db_path, on_refresh=None: Refresh() if db_path == app_module.DB_PATH else None,
+    class Breakfast:
+        def publish(self, dates):
+            return [
+                BreakfastDateOutcome(d.isoformat(), "failed", message="Skylight down")
+                if index < 2
+                else BreakfastDateOutcome(d.isoformat(), "updated")
+                for index, d in enumerate(dates)
+            ]
+
+    database_path = tmp_path / "app.db"
+    app = create_app(
+        lambda: database_path,
+        publication_frame_id=lambda: "frame-1",
+        publication_login=object,
+        report_failure=lambda _message: None,
+        refresh_factory=lambda db_path: MenuCatalogRefresh(db_path, Source(), Breakfast()),
+        static_dir=tmp_path / "static",
     )
 
-    response = client.post("/api/admin/sync")
+    with TestClient(app) as client:
+        response = client.post("/api/admin/sync")
 
     assert response.status_code == 200
-    assert response.json() == {"ok": True, "message": "Refreshed catalog."}
+    assert response.json() == {
+        "ok": True,
+        "message": "Synced 8 items across 4 weeks. Breakfast: 18 updated, 2 failed (Skylight down)",
+    }
 
 
 def test_admin_returns_breakfast_items_and_supports_overrides(client, app_module):

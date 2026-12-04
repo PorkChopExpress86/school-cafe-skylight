@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
 from contextlib import contextmanager
-from datetime import date
 from pathlib import Path
 
 from lunch_planner.application import create_app
-from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, default_menu_catalog_refresh
 from lunch_planner.persistence.connection import DEFAULT_DB_PATH
 from lunch_planner.persistence.connection import get_db as open_database
 from lunch_planner.persistence.schema import init_db as initialize_database
-from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
-from lunch_planner.publication.skylight_adapter import PyskylightAdapter, skylight_frame_id, skylight_login
+from lunch_planner.publication.skylight_adapter import skylight_frame_id, skylight_login
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = DEFAULT_DB_PATH
@@ -38,25 +34,10 @@ def _skylight_login():
     return skylight_login()
 
 
-def _publish_breakfast(db_path: Path, dates: Sequence[date]) -> None:
-    try:
-        BreakfastPublisher(db_path, lambda: PyskylightAdapter(_skylight_login(), skylight_frame_id())).publish(dates)
-    except Exception:  # noqa: BLE001
-        logger.warning("Failed to publish breakfast during catalog refresh", exc_info=True)
-
-
-def _default_refresh_factory(database_path: Path) -> MenuCatalogRefresh:
-    return default_menu_catalog_refresh(
-        database_path,
-        on_refresh=lambda dates: _publish_breakfast(database_path, dates),
-    )
-
-
 app = create_app(
     lambda: DB_PATH,
     publication_frame_id=lambda: skylight_frame_id(),
     publication_login=lambda: _skylight_login(),
     report_failure=logger.warning,
-    refresh_factory=_default_refresh_factory,
     static_dir=BACKEND_DIR / "static",
 )

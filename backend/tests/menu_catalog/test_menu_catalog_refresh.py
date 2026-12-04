@@ -9,6 +9,10 @@ from lunch_planner.menu_catalog import refresh as menu_catalog_refresh
 from lunch_planner.menu_catalog.persistence import fetch_recent_sync_attempts, log_sync_attempt
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, MenuCatalogRefreshResult
 from lunch_planner.persistence.schema import init_db
+from lunch_planner.publication import breakfast_publisher
+from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
+from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
+from lunch_planner.school_menu.breakfast import read_breakfast_specials
 from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig
 from tools import menu_refresh as menu_sync
 
@@ -35,6 +39,23 @@ class _Source:
         return [DayMenu(reference, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])]
 
 
+class _Breakfast:
+    """Fake Breakfast Publication: every date gets the configured status, or publishing raises."""
+
+    def __init__(self, outcomes: dict[int, BreakfastDateOutcome] | None = None, error: Exception | None = None):
+        self.outcomes = outcomes or {}
+        self.error = error
+        self.published: list[list[date]] = []
+
+    def publish(self, dates):
+        self.published.append(list(dates))
+        if self.error is not None:
+            raise self.error
+        return [
+            self.outcomes.get(index, BreakfastDateOutcome(d.isoformat(), "updated")) for index, d in enumerate(dates)
+        ]
+
+
 def test_refresh_collects_all_weeks_before_one_store_and_one_log(monkeypatch, tmp_path) -> None:
     events: list[str] = []
     source = _Source()
@@ -51,7 +72,7 @@ def test_refresh_collects_all_weeks_before_one_store_and_one_log(monkeypatch, tm
     monkeypatch.setattr(menu_catalog_refresh.db, "store_menu_items", store)
     monkeypatch.setattr(menu_catalog_refresh.db, "log_sync_attempt", log)
 
-    result = MenuCatalogRefresh(tmp_path / "catalog.db", source).refresh(REFERENCE)
+    result = MenuCatalogRefresh(tmp_path / "catalog.db", source, _Breakfast()).refresh(REFERENCE)
 
     assert result.status == "refreshed"
     assert result.succeeded is True
@@ -74,7 +95,7 @@ def test_failed_refresh_returns_and_logs_one_typed_outcome(monkeypatch, tmp_path
     logged: list[MenuCatalogRefreshResult] = []
     monkeypatch.setattr(menu_catalog_refresh.db, "log_sync_attempt", lambda _path, result: logged.append(result))
 
-    result = MenuCatalogRefresh(tmp_path / "catalog.db", source).refresh(REFERENCE)
+    result = MenuCatalogRefresh(tmp_path / "catalog.db", source, _Breakfast()).refresh(REFERENCE)
 
     assert result.status == "failed"
     assert result.error == "RuntimeError: offline"
@@ -88,7 +109,7 @@ def test_unconfigured_refresh_is_not_an_attempt(monkeypatch, tmp_path) -> None:
         lambda _path, _result: (_ for _ in ()).throw(AssertionError("must not log")),
     )
 
-    result = MenuCatalogRefresh(tmp_path / "catalog.db", _Source(config=None)).refresh(REFERENCE)
+    result = MenuCatalogRefresh(tmp_path / "catalog.db", _Source(config=None), _Breakfast()).refresh(REFERENCE)
 
     assert result.status == "not_configured"
     assert result.succeeded is False
@@ -96,7 +117,7 @@ def test_unconfigured_refresh_is_not_an_attempt(monkeypatch, tmp_path) -> None:
 
 def test_schedule_returns_not_due_without_loading_the_source(tmp_path) -> None:
     source = _Source()
-    refresh = MenuCatalogRefresh(tmp_path / "catalog.db", source)
+    refresh = MenuCatalogRefresh(tmp_path / "catalog.db", source, _Breakfast())
 
     result = refresh.run_if_due(datetime(2026, 8, 31, 4, 0))
 
@@ -108,7 +129,7 @@ def test_schedule_refreshes_on_a_weekday_at_three(tmp_path) -> None:
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
 
-    result = MenuCatalogRefresh(db_path, _Source()).run_if_due(datetime(2026, 9, 2, 3, 5))
+    result = MenuCatalogRefresh(db_path, _Source(), _Breakfast()).run_if_due(datetime(2026, 9, 2, 3, 5))
 
     assert result.status == "refreshed"
     assert result.weeks_covered == ("2026-08-31", "2026-09-07", "2026-09-14", "2026-09-21")
@@ -122,7 +143,7 @@ def test_schedule_skips_a_day_that_already_has_an_attempt(tmp_path) -> None:
         MenuCatalogRefreshResult(SUNDAY_AT_THREE, "refreshed", "done", weeks_fetched=4),
     )
 
-    result = MenuCatalogRefresh(db_path, _Source()).run_if_due(SUNDAY_AT_THREE)
+    result = MenuCatalogRefresh(db_path, _Source(), _Breakfast()).run_if_due(SUNDAY_AT_THREE)
 
     assert result.status == "already_attempted"
 
@@ -131,7 +152,9 @@ def test_schedule_converts_aware_instants_to_central_time(tmp_path) -> None:
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
 
-    result = MenuCatalogRefresh(db_path, _Source(config=None)).run_if_due(datetime(2026, 8, 30, 8, 5, tzinfo=UTC))
+    refresh = MenuCatalogRefresh(db_path, _Source(config=None), _Breakfast())
+
+    result = refresh.run_if_due(datetime(2026, 8, 30, 8, 5, tzinfo=UTC))
 
     assert result.status == "not_configured"
 
@@ -141,7 +164,7 @@ def test_schedule_runs_the_same_refresh_workflow_when_due(tmp_path) -> None:
     init_db(db_path)
     source = _Source()
 
-    result = MenuCatalogRefresh(db_path, source).run_if_due(SUNDAY_AT_THREE)
+    result = MenuCatalogRefresh(db_path, source, _Breakfast()).run_if_due(SUNDAY_AT_THREE)
 
     assert result.status == "refreshed"
     assert len(source.fetches) == menu_catalog_refresh.REFRESH_WEEKS * 2
@@ -155,7 +178,7 @@ def test_refresh_stores_and_links_breakfast_items_in_database(tmp_path) -> None:
     init_db(db_path)
     source = _Source()
 
-    result = MenuCatalogRefresh(db_path, source).refresh(REFERENCE)
+    result = MenuCatalogRefresh(db_path, source, _Breakfast()).refresh(REFERENCE)
 
     assert result.status == "refreshed"
     assert result.items_stored == 8  # 4 weeks * (1 lunch + 1 breakfast)
@@ -175,7 +198,7 @@ def test_refresh_stores_and_links_breakfast_items_in_database(tmp_path) -> None:
 
 
 def test_schedule_reports_failed_outcomes_and_stops_on_cancellation(monkeypatch, tmp_path) -> None:
-    refresh = MenuCatalogRefresh(tmp_path / "catalog.db", _Source())
+    refresh = MenuCatalogRefresh(tmp_path / "catalog.db", _Source(), _Breakfast())
     failures: list[str] = []
     sleeps = 0
 
@@ -212,59 +235,105 @@ def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsy
     assert capsys.readouterr().err == "SCHOOL_ID not set\n"
 
 
-def test_refresh_invokes_on_refresh_callback_with_dates(tmp_path) -> None:
-    db_path = tmp_path / "catalog.db"
-    init_db(db_path)
-    source = _Source()
-    refreshed_dates: list[list[date]] = []
-
-    refresh = MenuCatalogRefresh(
-        db_path,
-        source,
-        on_refresh=refreshed_dates.append,
-    )
-    result = refresh.refresh(REFERENCE)
-
-    assert result.succeeded
-    assert len(refreshed_dates) == 1
-    # 4 weeks * 5 days = 20 school dates
-    assert len(refreshed_dates[0]) == 20
-
-
-def test_refresh_triggers_breakfast_publication_via_on_refresh(tmp_path) -> None:
-    from conftest import FakeObj, FakeSkylightClient
-
-    from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
-    from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
-    from lunch_planner.publication.skylight_adapter import PyskylightAdapter
-
-    db_path = tmp_path / "catalog.db"
-    init_db(db_path)
-    source = _Source()
-    client = FakeSkylightClient()
-    client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
-
-    publisher = BreakfastPublisher(db_path, adapter_factory=lambda: PyskylightAdapter(client, "frame-1"))
-    refresh = MenuCatalogRefresh(
-        db_path,
-        source,
-        on_refresh=publisher.publish,
-    )
-    result = refresh.refresh(REFERENCE)
-
-    assert result.succeeded
-    breakfast_sittings = [s for s in client.sittings if s.meal_category_id == "cat-breakfast"]
-    assert len(breakfast_sittings) > 0
-    assert all(s.notes == SCHOOL_BREAKFAST_MARKER for s in breakfast_sittings)
-    recipe = client.recipe_by_id(breakfast_sittings[0].meal_recipe_id)
-    assert recipe is not None
-    assert recipe.summary == "French Toast Sticks"
-
-
 def test_sunday_schedule_covers_the_four_upcoming_school_weeks(tmp_path) -> None:
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
 
-    result = MenuCatalogRefresh(db_path, _Source()).run_if_due(SUNDAY_AT_THREE)
+    result = MenuCatalogRefresh(db_path, _Source(), _Breakfast()).run_if_due(SUNDAY_AT_THREE)
 
     assert result.weeks_covered == ("2026-08-31", "2026-09-07", "2026-09-14", "2026-09-21")
+
+
+def test_refresh_publishes_breakfast_for_every_refreshed_date_and_summarizes_it(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    breakfast = _Breakfast(
+        {
+            0: BreakfastDateOutcome("2026-08-10", "failed", message="Could not list recipes: boom"),
+            1: BreakfastDateOutcome("2026-08-11", "skipped"),
+            2: BreakfastDateOutcome("2026-08-12", "failed", message="second error"),
+        }
+    )
+
+    result = MenuCatalogRefresh(db_path, _Source(), breakfast).refresh(REFERENCE)
+
+    assert result.status == "refreshed"
+    assert len(breakfast.published) == 1
+    assert len(breakfast.published[0]) == 20  # 4 weeks * 5 school days
+    assert result.breakfast == BreakfastPublicationSummary(
+        updated=17, skipped=1, failed=2, first_error="Could not list recipes: boom"
+    )
+    assert result.breakfast.message == "Breakfast: 17 updated, 1 skipped, 2 failed (Could not list recipes: boom)"
+    assert fetch_recent_sync_attempts(db_path)[0]["succeeded"]
+
+
+def test_breakfast_publication_that_raises_leaves_the_refresh_refreshed(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+
+    result = MenuCatalogRefresh(db_path, _Source(), _Breakfast(error=RuntimeError("Skylight down"))).refresh(
+        REFERENCE
+    )
+
+    assert result.status == "refreshed"
+    assert result.breakfast == BreakfastPublicationSummary(failed=20, first_error="RuntimeError: Skylight down")
+
+
+def test_failed_refresh_does_not_publish_breakfast(tmp_path) -> None:
+    source = _Source()
+    source.error = RuntimeError("offline")
+    breakfast = _Breakfast()
+
+    result = MenuCatalogRefresh(tmp_path / "catalog.db", source, breakfast).refresh(REFERENCE)
+
+    assert result.status == "failed"
+    assert result.breakfast is None
+    assert breakfast.published == []
+
+
+def _standard_refresh(monkeypatch, db_path, *, configured: bool, client=None):
+    """The standard factory with the SchoolCafe source and Skylight login replaced by offline fakes."""
+    monkeypatch.setattr(menu_catalog_refresh, "SchoolCafeMenuSource", _Source)
+    monkeypatch.setattr(breakfast_publisher, "skylight_configured", lambda: configured)
+    monkeypatch.setattr(breakfast_publisher, "skylight_frame_id", lambda: "frame-1")
+    monkeypatch.setattr(
+        breakfast_publisher,
+        "skylight_login",
+        (lambda: client) if client is not None else lambda: (_ for _ in ()).throw(AssertionError("no login")),
+    )
+    # The fake source serves only Mondays; keep the other weekdays from reaching the live Breakfast Menu.
+    monkeypatch.setattr(
+        breakfast_publisher,
+        "read_breakfast_specials",
+        lambda dates, path, *, live_fallback=False: read_breakfast_specials(dates, path),
+    )
+    return menu_catalog_refresh.default_menu_catalog_refresh(db_path)
+
+
+def test_standard_refresh_attaches_breakfast_publication(monkeypatch, tmp_path) -> None:
+    from conftest import FakeObj, FakeSkylightClient
+
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    client = FakeSkylightClient()
+    client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
+
+    result = _standard_refresh(monkeypatch, db_path, configured=True, client=client).refresh(REFERENCE)
+
+    assert result.status == "refreshed"
+    assert result.breakfast == BreakfastPublicationSummary(published=4, skipped=16)
+    breakfast_sittings = [s for s in client.sittings if s.meal_category_id == "cat-breakfast"]
+    assert len(breakfast_sittings) == 4
+    assert all(s.notes == SCHOOL_BREAKFAST_MARKER for s in breakfast_sittings)
+    assert client.summaries() == ["French Toast Sticks"] * 4
+
+
+def test_standard_refresh_without_skylight_credentials_skips_every_date(monkeypatch, tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+
+    result = _standard_refresh(monkeypatch, db_path, configured=False).refresh(REFERENCE)
+
+    assert result.status == "refreshed"
+    assert result.breakfast == BreakfastPublicationSummary(skipped=20, first_error="Skylight not configured")
+    assert result.breakfast.message == "Breakfast: 20 skipped (Skylight not configured)"

@@ -7,9 +7,15 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
+from lunch_planner.publication.skylight_adapter import (
+    PyskylightAdapter,
+    skylight_configured,
+    skylight_frame_id,
+    skylight_login,
+)
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Unknown, read_breakfast_specials
 
 if TYPE_CHECKING:
@@ -29,6 +35,55 @@ class BreakfastDateOutcome:
     special: str | None = None
     sitting_id: str | None = None
     message: str | None = None
+
+
+@dataclass(frozen=True)
+class BreakfastPublicationSummary:
+    """Per-status date counts and the first error from one Breakfast Publication."""
+
+    published: int = 0
+    updated: int = 0
+    removed: int = 0
+    skipped: int = 0
+    failed: int = 0
+    first_error: str | None = None
+
+    @classmethod
+    def of(cls, outcomes: Sequence[BreakfastDateOutcome]) -> BreakfastPublicationSummary:
+        """Count outcomes by status, preferring a failed date's message as the first error."""
+        statuses = [outcome.status for outcome in outcomes]
+        first_error = next((o.message for o in outcomes if o.status == "failed" and o.message), None)
+        return cls(
+            published=statuses.count("published"),
+            updated=statuses.count("updated"),
+            removed=statuses.count("removed"),
+            skipped=statuses.count("skipped"),
+            failed=statuses.count("failed"),
+            first_error=first_error or next((o.message for o in outcomes if o.message), None),
+        )
+
+    @property
+    def message(self) -> str:
+        """Human-readable summary, e.g. ``Breakfast: 15 updated, 2 failed (first error)``."""
+        counts = [
+            f"{count} {status}"
+            for status, count in (
+                ("published", self.published),
+                ("updated", self.updated),
+                ("removed", self.removed),
+                ("skipped", self.skipped),
+                ("failed", self.failed),
+            )
+            if count
+        ]
+        message = f"Breakfast: {', '.join(counts) or 'no dates'}"
+        return f"{message} ({self.first_error})" if self.first_error else message
+
+
+class BreakfastPublication(Protocol):
+    """The link through which a Menu Catalog Refresh publishes school breakfast."""
+
+    def publish(self, dates: Sequence[date]) -> Sequence[BreakfastDateOutcome]: ...
 
 
 class BreakfastPublisher:
@@ -58,7 +113,7 @@ class BreakfastPublisher:
                     BreakfastDateOutcome(
                         menu_date=d.isoformat(),
                         status="skipped",
-                        message="Skylight adapter not configured.",
+                        message="Skylight not configured",
                     )
                     for d in dates
                 ]
@@ -228,3 +283,10 @@ class BreakfastPublisher:
             special=special,
             sitting_id=sitting_id,
         )
+
+
+def default_breakfast_publication(db_path: Path) -> BreakfastPublisher:
+    """Create the production Breakfast Publication; without Skylight credentials it skips every date."""
+    if not skylight_configured():
+        return BreakfastPublisher(db_path)
+    return BreakfastPublisher(db_path, lambda: PyskylightAdapter(skylight_login(), skylight_frame_id()))
