@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from pathlib import Path
 
@@ -86,6 +87,7 @@ def test_failed_replacement_create_keeps_old_sitting_and_reports_failed(monkeypa
     outcome = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
 
     assert outcome.status == "failed"
+    assert "Could not create the replacement sitting; kept the old sitting" in (outcome.message or "")
     assert "simulated create_sitting failure" in (outcome.message or "")
     summary = BreakfastPublicationSummary.of([outcome])
     assert summary.failed == 1
@@ -94,14 +96,16 @@ def test_failed_replacement_create_keeps_old_sitting_and_reports_failed(monkeypa
 
 
 def test_failed_delete_of_replaced_sitting_leaves_duplicate_that_next_run_removes(
-    monkeypatch, tmp_path: Path, skylight
+    monkeypatch, tmp_path: Path, skylight, caplog
 ):
     old = skylight.seed("Old Breakfast Item", MENU_DATE, meal="Breakfast", notes=SCHOOL_BREAKFAST_MARKER)
     skylight.fail("delete_sitting", old.id)
 
-    first = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
+    with caplog.at_level(logging.WARNING, logger=breakfast_publisher.__name__):
+        first = _publish(monkeypatch, tmp_path, skylight, Special("Breakfast Taco"))
 
     assert first.status == "updated"
+    assert any(old.id in record.getMessage() for record in caplog.records if record.levelno == logging.WARNING)
     assert sorted(skylight.summary_of(s) for s in _owned(skylight)) == ["Breakfast Taco", "Old Breakfast Item"]
 
     skylight.recover("delete_sitting", old.id)

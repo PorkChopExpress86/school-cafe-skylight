@@ -283,7 +283,7 @@ class BreakfastPublisher:
                     menu_date=menu_date,
                     status="failed",
                     special=special,
-                    message=f"Could not replace sitting {owned_sittings[0].id}: {exc}",
+                    message=f"Could not create the replacement sitting; kept the old sitting: {exc}",
                 )
 
         # Delete replaced and duplicate owned sittings; a leftover is removed on the next run
