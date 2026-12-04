@@ -32,7 +32,8 @@ def init_menu_tables(conn: sqlite3.Connection) -> None:
             weeks_fetched   INTEGER NOT NULL DEFAULT 0,
             items_stored    INTEGER NOT NULL DEFAULT 0,
             weeks_covered   TEXT NOT NULL DEFAULT '[]',
-            error           TEXT
+            error           TEXT,
+            breakfast_summary TEXT
         );
 
         CREATE INDEX IF NOT EXISTS idx_menu_sync_log_attempted_at
@@ -46,6 +47,9 @@ def init_menu_tables(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    sync_log_cols = {r["name"] for r in conn.execute("PRAGMA table_info(menu_sync_log)")}
+    if "breakfast_summary" not in sync_log_cols:
+        conn.execute("ALTER TABLE menu_sync_log ADD COLUMN breakfast_summary TEXT")
 
 
 def _backfill_kid_prefixes(conn: sqlite3.Connection) -> None:

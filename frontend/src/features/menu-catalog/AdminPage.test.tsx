@@ -124,6 +124,40 @@ describe("Menu Catalog administration", () => {
     expect(await screen.findByText("Items recased.")).toBeTruthy()
   })
 
+  it("shows the Breakfast Publication Summary under each refresh attempt that has one", async () => {
+    const history = {
+      ...ADMIN_RESPONSE,
+      attempts: [
+        {
+          attempted_at: "2026-08-25T03:00:00",
+          succeeded: true,
+          weeks_fetched: 4,
+          items_stored: 40,
+          weeks_covered: "",
+          error: null,
+          breakfast_summary: "Breakfast: 18 updated, 2 failed (Skylight down)",
+        },
+        {
+          attempted_at: "2026-08-18T03:00:00",
+          succeeded: true,
+          weeks_fetched: 4,
+          items_stored: 36,
+          weeks_covered: "",
+          error: null,
+          breakfast_summary: null,
+        },
+      ],
+    }
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(history)))
+
+    renderAdminPage()
+
+    const summary = await screen.findByText("Breakfast: 18 updated, 2 failed (Skylight down)")
+    expect(summary.parentElement?.textContent).toContain("4 weeks / 40 items")
+    const olderAttempt = screen.getByText("4 weeks / 36 items").closest("div.flex-col")
+    expect(olderAttempt?.textContent).not.toContain("Breakfast")
+  })
+
   it("shows the administrative loading failure at the page seam", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ detail: "Unavailable" }, 503, "Service Unavailable")))
 

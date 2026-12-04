@@ -7,7 +7,9 @@ from datetime import UTC, date, datetime
 
 from lunch_planner.menu_catalog import refresh as menu_catalog_refresh
 from lunch_planner.menu_catalog.persistence import fetch_recent_sync_attempts, log_sync_attempt
+from lunch_planner.menu_catalog.readback import MenuCatalogReadback
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, MenuCatalogRefreshResult
+from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.publication import breakfast_publisher
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
@@ -220,6 +222,50 @@ def test_schedule_reports_failed_outcomes_and_stops_on_cancellation(monkeypatch,
     assert failures == ["Scheduled Menu Catalog Refresh failed: offline"]
 
 
+def test_schedule_warns_when_a_successful_refresh_has_failed_breakfast_dates(monkeypatch, tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    breakfast = _Breakfast({0: BreakfastDateOutcome("2026-08-31", "failed", message="Skylight down")})
+    refresh = MenuCatalogRefresh(db_path, _Source(), breakfast)
+    failures: list[str] = []
+    sleeps = 0
+
+    async def sleep(_delay: float) -> None:
+        nonlocal sleeps
+        sleeps += 1
+        if sleeps > 1:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(menu_catalog_refresh.asyncio, "sleep", sleep)
+    monkeypatch.setattr(menu_catalog_refresh, "datetime", type("_Clock", (), {"now": lambda _tz: SUNDAY_AT_THREE}))
+
+    asyncio.run(refresh.run_schedule(failures.append))
+
+    assert failures == ["Scheduled Menu Catalog Refresh succeeded; Breakfast: 19 updated, 1 failed (Skylight down)"]
+
+
+def test_schedule_does_not_warn_when_every_breakfast_date_publishes(monkeypatch, tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    refresh = MenuCatalogRefresh(db_path, _Source(), _Breakfast())
+    failures: list[str] = []
+    sleeps = 0
+
+    async def sleep(_delay: float) -> None:
+        nonlocal sleeps
+        sleeps += 1
+        if sleeps > 1:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(menu_catalog_refresh.asyncio, "sleep", sleep)
+    monkeypatch.setattr(menu_catalog_refresh, "datetime", type("_Clock", (), {"now": lambda _tz: SUNDAY_AT_THREE}))
+
+    asyncio.run(refresh.run_schedule(failures.append))
+
+    assert failures == []
+    assert fetch_recent_sync_attempts(db_path)[0]["breakfast_summary"] == "Breakfast: 20 updated"
+
+
 def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsys) -> None:
     outcome = MenuCatalogRefreshResult(datetime(2026, 8, 25, 18), "not_configured", "SCHOOL_ID not set")
 
@@ -337,3 +383,45 @@ def test_standard_refresh_without_skylight_credentials_skips_every_date(monkeypa
     assert result.status == "refreshed"
     assert result.breakfast == BreakfastPublicationSummary(skipped=20, first_error="Skylight not configured")
     assert result.breakfast.message == "Breakfast: 20 skipped (Skylight not configured)"
+
+
+def test_refresh_history_keeps_the_breakfast_publication_summary(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    breakfast = _Breakfast({0: BreakfastDateOutcome("2026-08-10", "failed", message="Skylight down")})
+
+    MenuCatalogRefresh(db_path, _Source(), breakfast).refresh(REFERENCE)
+
+    attempts = MenuCatalogReadback.read(db_path).attempts
+    assert [attempt["breakfast_summary"] for attempt in attempts] == [
+        "Breakfast: 19 updated, 1 failed (Skylight down)"
+    ]
+
+
+def test_refresh_history_from_before_breakfast_summaries_upgrades_and_reads_none(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    with get_db(db_path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE menu_sync_log (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                attempted_at    TEXT NOT NULL,
+                succeeded       INTEGER NOT NULL,
+                weeks_fetched   INTEGER NOT NULL DEFAULT 0,
+                items_stored    INTEGER NOT NULL DEFAULT 0,
+                weeks_covered   TEXT NOT NULL DEFAULT '[]',
+                error           TEXT
+            );
+            INSERT INTO menu_sync_log (attempted_at, succeeded, weeks_fetched, items_stored)
+                VALUES ('2026-08-01T03:00:00', 1, 4, 8);
+            """
+        )
+
+    init_db(db_path)
+    MenuCatalogRefresh(db_path, _Source(), _Breakfast()).refresh(REFERENCE, attempted_at=datetime(2026, 8, 12, 3))
+
+    readback = MenuCatalogReadback.read(db_path)
+    assert [(a["attempted_at"], a["breakfast_summary"]) for a in readback.attempts] == [
+        ("2026-08-12T03:00:00", "Breakfast: 20 updated"),
+        ("2026-08-01T03:00:00", None),
+    ]

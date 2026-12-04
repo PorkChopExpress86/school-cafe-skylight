@@ -172,6 +172,8 @@ class MenuCatalogRefresh:
 
             if outcome.status == "failed":
                 report_failure(f"Scheduled Menu Catalog Refresh failed: {outcome.message}")
+            elif outcome.breakfast is not None and outcome.breakfast.failed:
+                report_failure(f"Scheduled Menu Catalog Refresh succeeded; {outcome.breakfast.message}")
 
     def _log_attempt(self, result: MenuCatalogRefreshResult) -> MenuCatalogRefreshResult:
         try:

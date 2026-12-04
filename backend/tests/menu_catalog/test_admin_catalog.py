@@ -57,7 +57,7 @@ def test_admin_returns_unique_display_resolved_catalog(client, app_module):
     assert cleared_catalog["items"][0]["display_description"] == "Cheese Pizza"
 
 
-def test_manual_refresh_route_appends_the_breakfast_publication_summary(tmp_path):
+def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summary(tmp_path):
     class Source:
         def config(self):
             return SchoolCafeConfig("school-1")
@@ -86,12 +86,14 @@ def test_manual_refresh_route_appends_the_breakfast_publication_summary(tmp_path
 
     with TestClient(app) as client:
         response = client.post("/api/admin/sync")
+        attempts = client.get("/api/admin").json()["attempts"]
 
     assert response.status_code == 200
     assert response.json() == {
         "ok": True,
         "message": "Synced 8 items across 4 weeks. Breakfast: 18 updated, 2 failed (Skylight down)",
     }
+    assert [attempt["breakfast_summary"] for attempt in attempts] == ["Breakfast: 18 updated, 2 failed (Skylight down)"]
 
 
 def test_admin_returns_breakfast_items_and_supports_overrides(client, app_module):
