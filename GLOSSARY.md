@@ -99,6 +99,10 @@ _Avoid_: Existing sitting, calendar item, lunch entry
 A Skylight Breakfast entry managed by this planner for a school date representing the school's breakfast offerings.
 _Avoid_: Kid breakfast, morning entry
 
+**Meal**:
+The school service, Lunch or Breakfast, that a Week Menu, Breakfast Menu, or Owned Skylight Sitting belongs to.
+_Avoid_: Meal type, serving line
+
 **Breakfast Menu**:
 The School Menu Source breakfast choices for a School Date.
 _Avoid_: Morning menu, breakfast list
