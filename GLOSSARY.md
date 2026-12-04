@@ -103,6 +103,15 @@ _Avoid_: Kid breakfast, morning entry
 The School Menu Source breakfast choices for a School Date.
 _Avoid_: Morning menu, breakfast list
 
+**Breakfast Special**:
+The one Display Text-resolved hot entree featured from a School Date's Breakfast
+Menu after daily staples are excluded, or a fixed fallback when only staples are
+served. A School Date has a Breakfast Special, no breakfast (a weekend or a
+weekday with no Breakfast Menu), or an unknown special when the School Menu
+Source could not be read. Every planner view and Breakfast Publication reads
+it through one rule.
+_Avoid_: Featured breakfast, hot item, daily breakfast
+
 **Breakfast Publication**:
 The one-way replacement of Owned Skylight Breakfast Sittings for requested dates from cleaned School Menu Source breakfast choices.
 _Avoid_: Breakfast sync, morning upload
