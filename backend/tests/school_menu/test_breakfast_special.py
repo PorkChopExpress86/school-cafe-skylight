@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from conftest import InMemorySchoolMenuSource
 
 from lunch_planner.menu_catalog.persistence import set_menu_override, store_menu_items
 from lunch_planner.persistence.schema import init_db
@@ -16,7 +17,7 @@ from lunch_planner.school_menu.breakfast import (
     Special,
     Unknown,
 )
-from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig
+from lunch_planner.school_menu.models import DayMenu, MenuItem
 from lunch_planner.school_menu.week_menu import WeekMenu
 
 MONDAY = date(2026, 8, 10)
@@ -24,22 +25,10 @@ TUESDAY = date(2026, 8, 11)
 SATURDAY = date(2026, 8, 15)
 
 
-class _Source:
-    """In-memory School Menu Source serving one Breakfast Menu week."""
-
-    def __init__(self, week: list[DayMenu] | None = None, error: Exception | None = None) -> None:
-        self.week = week or []
-        self.error = error
-        self.fetches = 0
-
-    def config(self):
-        return SchoolCafeConfig("school-1")
-
-    def fetch_week(self, _config, _reference):
-        self.fetches += 1
-        if self.error is not None:
-            raise self.error
-        return self.week
+def _source(*days: DayMenu, error: Exception | None = None) -> InMemorySchoolMenuSource:
+    source = InMemorySchoolMenuSource().serve("Breakfast", *days)
+    source.error = error
+    return source
 
 
 @pytest.fixture
@@ -65,7 +54,7 @@ def _breakfast_day(menu_date: date, *descriptions: str) -> DayMenu:
 
 
 def _read(db_path, *dates: date):
-    return BreakfastSpecials(WeekMenu(_Source())).read(dates, db_path)
+    return BreakfastSpecials(WeekMenu(_source())).read(dates, db_path)
 
 
 def test_a_menu_catalog_hit_features_the_hot_entree_over_staples(db_path):
@@ -108,12 +97,12 @@ def test_a_weekday_without_a_breakfast_menu_has_no_breakfast(db_path):
 
 def test_a_weekend_has_no_breakfast_even_when_the_catalog_lists_items(db_path):
     _store_breakfast(db_path, SATURDAY, "FRENCH TOAST STICKS")
-    source = _Source([_breakfast_day(SATURDAY, "FRENCH TOAST STICKS")])
+    source = _source(_breakfast_day(SATURDAY, "FRENCH TOAST STICKS"))
 
     result = BreakfastSpecials(WeekMenu(source)).read([SATURDAY], db_path, live_fallback=True)
 
     assert result == {SATURDAY: NoBreakfast()}
-    assert source.fetches == 0
+    assert source.fetches == []
 
 
 def test_a_display_override_on_the_hot_entree_is_applied_once(db_path):
@@ -140,7 +129,7 @@ def test_a_display_override_on_the_fallback_special_is_applied(db_path):
 
 def test_the_live_fallback_reads_weekdays_the_menu_catalog_lacks(db_path):
     _store_breakfast(db_path, MONDAY, "FRENCH TOAST STICKS")
-    source = _Source([_breakfast_day(MONDAY, "OLD PANCAKES"), _breakfast_day(TUESDAY, "TRIX", "BREAKFAST TACO")])
+    source = _source(_breakfast_day(MONDAY, "OLD PANCAKES"), _breakfast_day(TUESDAY, "TRIX", "BREAKFAST TACO"))
 
     result = BreakfastSpecials(WeekMenu(source)).read([MONDAY, TUESDAY], db_path, live_fallback=True)
 
@@ -148,7 +137,7 @@ def test_the_live_fallback_reads_weekdays_the_menu_catalog_lacks(db_path):
 
 
 def test_a_weekday_absent_from_the_live_breakfast_menu_has_no_breakfast(db_path):
-    source = _Source([_breakfast_day(MONDAY, "BREAKFAST TACO")])
+    source = _source(_breakfast_day(MONDAY, "BREAKFAST TACO"))
 
     result = BreakfastSpecials(WeekMenu(source)).read([TUESDAY], db_path, live_fallback=True)
 
@@ -156,16 +145,16 @@ def test_a_weekday_absent_from_the_live_breakfast_menu_has_no_breakfast(db_path)
 
 
 def test_no_live_read_happens_without_the_live_fallback(db_path):
-    source = _Source([_breakfast_day(TUESDAY, "BREAKFAST TACO")])
+    source = _source(_breakfast_day(TUESDAY, "BREAKFAST TACO"))
 
     result = BreakfastSpecials(WeekMenu(source)).read([TUESDAY], db_path)
 
     assert result == {TUESDAY: NoBreakfast()}
-    assert source.fetches == 0
+    assert source.fetches == []
 
 
 def test_a_live_read_error_is_unknown(db_path):
-    source = _Source(error=RuntimeError("HTTP 503"))
+    source = _source(error=RuntimeError("HTTP 503"))
 
     result = BreakfastSpecials(WeekMenu(source)).read([TUESDAY, SATURDAY], db_path, live_fallback=True)
 
@@ -174,7 +163,7 @@ def test_a_live_read_error_is_unknown(db_path):
 
 def test_a_display_override_on_a_staple_is_excluded_on_the_catalog_and_live_paths_alike(db_path):
     _store_breakfast(db_path, MONDAY, "COCOA PUFFS", "TRIX")
-    source = _Source([_breakfast_day(TUESDAY, "COCOA PUFFS", "TRIX")])
+    source = _source(_breakfast_day(TUESDAY, "COCOA PUFFS", "TRIX"))
     set_menu_override("COCOA PUFFS", "Chocolate Pancakes", db_path)
 
     result = BreakfastSpecials(WeekMenu(source)).read([MONDAY, TUESDAY], db_path, live_fallback=True)
@@ -183,7 +172,7 @@ def test_a_display_override_on_a_staple_is_excluded_on_the_catalog_and_live_path
 
 
 def test_a_display_override_on_a_live_hot_entree_is_applied_once(db_path):
-    source = _Source([_breakfast_day(TUESDAY, "FRENCH TOAST STICKS")])
+    source = _source(_breakfast_day(TUESDAY, "FRENCH TOAST STICKS"))
     set_menu_override("FRENCH TOAST STICKS", "Pancakes", db_path)
     set_menu_override("Pancakes", "Waffles", db_path)
 
