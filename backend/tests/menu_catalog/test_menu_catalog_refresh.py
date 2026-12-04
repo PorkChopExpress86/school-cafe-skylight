@@ -11,7 +11,7 @@ from lunch_planner.menu_catalog.readback import MenuCatalogReadback
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, MenuCatalogRefreshResult
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
-from lunch_planner.publication import breakfast_publisher
+from lunch_planner.publication import breakfast_publisher, skylight_adapter
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.school_menu.breakfast import read_breakfast_specials
@@ -49,7 +49,7 @@ class _Breakfast:
         self.error = error
         self.published: list[list[date]] = []
 
-    def publish(self, dates):
+    def publish(self, dates, adapter=None):
         self.published.append(list(dates))
         if self.error is not None:
             raise self.error
@@ -281,6 +281,26 @@ def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsy
     assert capsys.readouterr().err == "SCHOOL_ID not set\n"
 
 
+def test_command_line_adapter_prints_the_breakfast_publication_summary(monkeypatch, capsys) -> None:
+    outcome = MenuCatalogRefreshResult(
+        datetime(2026, 8, 25, 18),
+        "refreshed",
+        "Synced 20 items across 4 weeks.",
+        breakfast=BreakfastPublicationSummary(updated=20),
+    )
+
+    class Refresh:
+        def refresh(self):
+            return outcome
+
+    monkeypatch.setattr(menu_sync, "default_menu_catalog_refresh", lambda _db_path: Refresh())
+
+    exit_code = menu_sync.main([])
+
+    assert exit_code == 0
+    assert capsys.readouterr().out == "Synced 20 items across 4 weeks. Breakfast: 20 updated\n"
+
+
 def test_sunday_schedule_covers_the_four_upcoming_school_weeks(tmp_path) -> None:
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
@@ -381,7 +401,26 @@ def test_standard_refresh_without_skylight_credentials_skips_every_date(monkeypa
     result = _standard_refresh(monkeypatch, db_path, configured=False).refresh(REFERENCE)
 
     assert result.status == "refreshed"
-    assert result.breakfast == BreakfastPublicationSummary(skipped=20, first_error="Skylight not configured")
+    assert result.breakfast == BreakfastPublicationSummary(skipped=20, skip_reason="Skylight not configured")
+    assert result.breakfast.first_error is None
+    assert result.breakfast.message == "Breakfast: 20 skipped (Skylight not configured)"
+
+
+def test_standard_refresh_without_skylight_frame_id_skips_every_date(monkeypatch, tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    monkeypatch.setattr(skylight_adapter, "_env_loaded", True)
+    monkeypatch.setenv("SKYLIGHT_EMAIL", "parent@example.com")
+    monkeypatch.setenv("SKYLIGHT_PASSWORD", "secret")
+    monkeypatch.setenv("SKYLIGHT_FRAME_ID", "")
+    monkeypatch.setattr(menu_catalog_refresh, "SchoolCafeMenuSource", _Source)
+    monkeypatch.setattr(
+        breakfast_publisher, "skylight_login", lambda: (_ for _ in ()).throw(AssertionError("no login"))
+    )
+
+    result = menu_catalog_refresh.default_menu_catalog_refresh(db_path).refresh(REFERENCE)
+
+    assert result.breakfast is not None
     assert result.breakfast.message == "Breakfast: 20 skipped (Skylight not configured)"
 
 

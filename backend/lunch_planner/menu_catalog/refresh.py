@@ -52,6 +52,11 @@ class MenuCatalogRefreshResult:
         """Whether a refresh attempt completed successfully."""
         return self.status == "refreshed"
 
+    @property
+    def combined_message(self) -> str:
+        """The refresh message followed by the Breakfast Publication Summary, when breakfast was published."""
+        return f"{self.message} {self.breakfast.message}" if self.breakfast else self.message
+
 
 class MenuCatalogRefresh:
     """Own configuration, acquisition, persistence, logging, scheduling, and outcomes."""

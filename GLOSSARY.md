@@ -118,8 +118,8 @@ _Avoid_: Breakfast sync, morning upload
 
 **Breakfast Publication Summary**:
 The per-status count of dates (published, updated, removed, skipped, failed)
-and the first error from one Breakfast Publication, reported alongside a Menu
-Catalog Refresh or a Meal-plan Publication without changing their own result.
+and the first failed date's error (or, without one, the first skip reason) from
+one Breakfast Publication, reported alongside a Menu Catalog Refresh or a Meal-plan Publication without changing their own result.
 _Avoid_: Breakfast status, breakfast log
 
 **Display Text**:

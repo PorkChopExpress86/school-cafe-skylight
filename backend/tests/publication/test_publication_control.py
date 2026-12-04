@@ -8,6 +8,7 @@ from conftest import FakeSkylightClient
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
+from lunch_planner.publication import control
 from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
 
@@ -188,3 +189,28 @@ def test_publish_routes_include_the_breakfast_result(client):
     for payload in (day, week):
         assert set(payload["breakfast"]) == {"ok", "message"}
         assert payload["breakfast"]["message"].startswith("Breakfast: ")
+
+
+def test_lunch_publication_crash_reports_breakfast_as_not_published(tmp_path, monkeypatch):
+    db_path = tmp_path / "publication-control.db"
+    init_db(db_path)
+
+    class CrashingPublisher:
+        def __init__(self, *_args):
+            pass
+
+        def publish(self, _dates):
+            raise RuntimeError("lunch crashed")
+
+    monkeypatch.setattr(control, "MealPlanPublisher", CrashingPublisher)
+
+    controlled = PublicationControl(
+        db_path, lambda: "frame-1", lambda: FakeSkylightClient(), BreakfastPublisher(db_path)
+    ).publish([date(2026, 8, 24), date(2026, 8, 25)])
+
+    assert controlled.error == "RuntimeError: lunch crashed"
+    for payload in (controlled.as_day_payload(), controlled.as_week_payload()):
+        assert payload["breakfast"] == {
+            "ok": False,
+            "message": "Breakfast: 2 failed (not published because lunch publishing failed)",
+        }

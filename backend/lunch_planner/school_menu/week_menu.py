@@ -110,10 +110,10 @@ def _display_week(week: list[DayMenu], display: MenuItemDisplayRead) -> list[Day
     ]
 
 
-_default_week_menu = WeekMenu(SchoolCafeMenuSource())
+default_week_menu = WeekMenu(SchoolCafeMenuSource())
 
 
 def read_week_menu(reference: date, db_path: Path | None = None) -> WeekMenuRead:
     """Read through the process-wide Week Menu cache."""
-    return _default_week_menu.read(reference, db_path)
+    return default_week_menu.read(reference, db_path)
 

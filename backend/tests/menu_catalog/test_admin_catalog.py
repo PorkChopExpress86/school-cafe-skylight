@@ -66,7 +66,7 @@ def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summar
             return [DayMenu(week_start, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")])]
 
     class Breakfast:
-        def publish(self, dates):
+        def publish(self, dates, adapter=None):
             return [
                 BreakfastDateOutcome(d.isoformat(), "failed", message="Skylight down")
                 if index < 2

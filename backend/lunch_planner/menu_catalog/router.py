@@ -41,8 +41,7 @@ def create_router(
     @router.post("/sync")
     def refresh_catalog() -> dict:
         outcome = refresh_factory(database_path()).refresh()
-        message = f"{outcome.message} {outcome.breakfast.message}" if outcome.breakfast else outcome.message
-        return {"ok": outcome.succeeded, "message": message}
+        return {"ok": outcome.succeeded, "message": outcome.combined_message}
 
     @router.post("/llm-case-all")
     def pin_all_display_overrides() -> dict:

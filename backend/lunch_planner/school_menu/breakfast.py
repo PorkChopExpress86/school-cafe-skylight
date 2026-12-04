@@ -17,7 +17,7 @@ from lunch_planner.menu_catalog.display import clean_menu_description
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.menu_catalog.persistence import fetch_breakfast_items_for_dates
 from lunch_planner.school_menu.models import get_week_dates
-from lunch_planner.school_menu.week_menu import WeekMenu, _default_week_menu
+from lunch_planner.school_menu.week_menu import WeekMenu, default_week_menu
 
 DEFAULT_BREAKFAST_STAPLES: tuple[str, ...] = (
     "Breakfast Bar",
@@ -134,7 +134,7 @@ class BreakfastSpecials:
         return live
 
 
-_default_breakfast_specials = BreakfastSpecials(_default_week_menu)
+_default_breakfast_specials = BreakfastSpecials(default_week_menu)
 
 
 def read_breakfast_specials(

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 BreakfastPublicationStatus = Literal["published", "updated", "removed", "skipped", "failed"]
+SKYLIGHT_NOT_CONFIGURED = "Skylight not configured"
 
 
 @dataclass(frozen=True)
@@ -37,9 +38,14 @@ class BreakfastDateOutcome:
     message: str | None = None
 
 
+def skipped_not_configured(dates: Sequence[date]) -> list[BreakfastDateOutcome]:
+    """Every date skipped because Skylight is not configured."""
+    return [BreakfastDateOutcome(d.isoformat(), "skipped", message=SKYLIGHT_NOT_CONFIGURED) for d in dates]
+
+
 @dataclass(frozen=True)
 class BreakfastPublicationSummary:
-    """Per-status date counts and the first error from one Breakfast Publication."""
+    """Per-status date counts, the first failed date's error, and the first skip reason."""
 
     published: int = 0
     updated: int = 0
@@ -47,19 +53,20 @@ class BreakfastPublicationSummary:
     skipped: int = 0
     failed: int = 0
     first_error: str | None = None
+    skip_reason: str | None = None
 
     @classmethod
     def of(cls, outcomes: Sequence[BreakfastDateOutcome]) -> BreakfastPublicationSummary:
-        """Count outcomes by status, preferring a failed date's message as the first error."""
+        """Count outcomes by status, keeping the first failed and the first skipped date's message."""
         statuses = [outcome.status for outcome in outcomes]
-        first_error = next((o.message for o in outcomes if o.status == "failed" and o.message), None)
         return cls(
             published=statuses.count("published"),
             updated=statuses.count("updated"),
             removed=statuses.count("removed"),
             skipped=statuses.count("skipped"),
             failed=statuses.count("failed"),
-            first_error=first_error or next((o.message for o in outcomes if o.message), None),
+            first_error=next((o.message for o in outcomes if o.status == "failed" and o.message), None),
+            skip_reason=next((o.message for o in outcomes if o.status == "skipped" and o.message), None),
         )
 
     @property
@@ -69,7 +76,10 @@ class BreakfastPublicationSummary:
 
     @property
     def message(self) -> str:
-        """Human-readable summary, e.g. ``Breakfast: 15 updated, 2 failed (first error)``."""
+        """Human-readable summary, e.g. ``Breakfast: 15 updated, 2 failed (first error)``.
+
+        Without a failure, the skip reason is shown instead, e.g. ``Breakfast: 20 skipped (Skylight not configured)``.
+        """
         counts = [
             f"{count} {status}"
             for status, count in (
@@ -82,7 +92,8 @@ class BreakfastPublicationSummary:
             if count
         ]
         message = f"Breakfast: {', '.join(counts) or 'no dates'}"
-        return f"{message} ({self.first_error})" if self.first_error else message
+        detail = self.first_error or self.skip_reason
+        return f"{message} ({detail})" if detail else message
 
 
 class BreakfastPublication(Protocol):
@@ -121,14 +132,7 @@ class BreakfastPublisher:
         should_close = False
         if adapter is None:
             if self._adapter_factory is None:
-                return [
-                    BreakfastDateOutcome(
-                        menu_date=d.isoformat(),
-                        status="skipped",
-                        message="Skylight not configured",
-                    )
-                    for d in dates
-                ]
+                return skipped_not_configured(dates)
             adapter = self._adapter_factory()
             should_close = True
 

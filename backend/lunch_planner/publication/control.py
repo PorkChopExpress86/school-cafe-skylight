@@ -9,9 +9,9 @@ from typing import Any
 
 from lunch_planner.planner.readback import PlannerReadback
 from lunch_planner.publication.breakfast_publisher import (
-    BreakfastDateOutcome,
     BreakfastPublication,
     BreakfastPublicationSummary,
+    skipped_not_configured,
 )
 from lunch_planner.publication.models import PublicationControlResult, project_publication
 from lunch_planner.publication.publisher import MealPlanPublisher
@@ -45,12 +45,7 @@ class PublicationControl:
                     day_totals=readback.day_totals,
                     day_sent=readback.day_sent,
                     history=readback.history,
-                    breakfast=BreakfastPublicationSummary.of(
-                        [
-                            BreakfastDateOutcome(menu_date=value, status="skipped", message="Skylight not configured")
-                            for value in date_values
-                        ]
-                    ),
+                    breakfast=BreakfastPublicationSummary.of(skipped_not_configured(requested_dates)),
                     error="SKYLIGHT_FRAME_ID is not set in .env.",
                 )
             publisher = MealPlanPublisher(
@@ -66,7 +61,10 @@ class PublicationControl:
                 day_totals=readback.day_totals,
                 day_sent=readback.day_sent,
                 history=readback.history,
-                breakfast=BreakfastPublicationSummary(),
+                breakfast=BreakfastPublicationSummary(
+                    failed=len(requested_dates),
+                    first_error="not published because lunch publishing failed",
+                ),
                 error=f"{type(exc).__name__}: {exc}",
             )
         return PublicationControlResult(

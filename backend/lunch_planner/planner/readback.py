@@ -13,7 +13,7 @@ from lunch_planner.menu_catalog import persistence as menu_catalog_db
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.planner import persistence as db
 from lunch_planner.planner.models import MAKE_AT_HOME
-from lunch_planner.school_menu.breakfast import Special, read_breakfast_specials
+from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, Special, read_breakfast_specials
 from lunch_planner.school_menu.models import get_week_dates
 from lunch_planner.school_menu.week_menu import read_week_menu
 
@@ -74,10 +74,7 @@ class WeekPlannerReadback:
         planner = PlannerReadback.read(db_path, dates)
         kids = db.load_kids(db_path)
         specials = read_breakfast_specials(get_week_dates(ref), db_path, live_fallback=True)
-        daily_breakfast = {
-            school_date.isoformat(): special.text if isinstance(special, Special) else None
-            for school_date, special in specials.items()
-        }
+        daily_breakfast = _special_texts(specials)
 
         return cls(
             week=[
@@ -144,10 +141,7 @@ class MonthPlannerReadback:
         month_dates = _month_dates(reference_month)
         known_menu_dates = menu_catalog_db.fetch_menu_dates(month_dates[0], month_dates[-1], db_path)
         specials = read_breakfast_specials([date.fromisoformat(menu_date) for menu_date in month_dates], db_path)
-        breakfast_specials = {
-            school_date.isoformat(): special.text if isinstance(special, Special) else None
-            for school_date, special in specials.items()
-        }
+        breakfast_specials = _special_texts(specials)
         return cls(
             month=reference_month.strftime("%Y-%m"),
             kids=db.load_kids(db_path),
@@ -177,6 +171,13 @@ class MonthPlannerReadback:
             "menu_catalog_freshness": self.menu_catalog_freshness,
             "breakfast_specials": self.breakfast_specials,
         }
+
+
+def _special_texts(specials: dict[date, BreakfastSpecialResult]) -> dict[str, str | None]:
+    return {
+        school_date.isoformat(): special.text if isinstance(special, Special) else None
+        for school_date, special in specials.items()
+    }
 
 
 def _school_today() -> date:
