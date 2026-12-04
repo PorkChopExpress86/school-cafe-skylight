@@ -9,11 +9,13 @@ from datetime import date
 from pathlib import Path
 
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
-from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig, get_week_dates
+from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
 
 _CACHE_TTL_SECONDS = 15 * 60
 _CACHE_MAX_ENTRIES = 16
+
+_CacheKey = tuple[SchoolCafeConfig, Meal, str]
 
 
 @dataclass(frozen=True)
@@ -36,31 +38,21 @@ class WeekMenu:
     ) -> None:
         self._source = source
         self._clock = clock
-        self._cache: dict[tuple[SchoolCafeConfig, str], tuple[float, list[DayMenu]]] = {}
+        self._cache: dict[_CacheKey, tuple[float, list[DayMenu]]] = {}
 
     def read(self, reference: date, db_path: Path | None = None) -> WeekMenuRead:
-        """Return one cached Week Menu with current Display Overrides applied."""
-        try:
-            config = self._source.config()
-        except Exception as exc:  # noqa: BLE001
-            return WeekMenuRead(None, None, f"{type(exc).__name__}: {exc}")
-        if config is None:
-            return WeekMenuRead(None, None, "SCHOOL_ID not set in .env")
-
-        monday = get_week_dates(reference)[0]
-        source_week = self._cached_week(config, monday)
-        if source_week is None:
-            try:
-                source_week = self._source.fetch_week(config, reference)
-            except Exception as exc:  # noqa: BLE001
-                return WeekMenuRead(None, config, f"{type(exc).__name__}: {exc}")
-            self._store_week(config, monday, source_week)
-
+        """Return one cached lunch Week Menu with current Display Overrides applied."""
+        result = self._read_meal(Meal.LUNCH, reference)
+        if result.days is None:
+            return result
         display = MenuItemDisplayRead.read(db_path)
-        return WeekMenuRead(_display_week(source_week, display), config)
+        return WeekMenuRead(_display_week(result.days, display), result.source_config)
 
     def read_breakfast(self, reference: date) -> WeekMenuRead:
         """Return one cached, undisplayed Week Breakfast Menu for the Breakfast Special module."""
+        return self._read_meal(Meal.BREAKFAST, reference)
+
+    def _read_meal(self, meal: Meal, reference: date) -> WeekMenuRead:
         try:
             config = self._source.config()
         except Exception as exc:  # noqa: BLE001
@@ -68,20 +60,17 @@ class WeekMenu:
         if config is None:
             return WeekMenuRead(None, None, "SCHOOL_ID not set in .env")
 
-        breakfast_config = config.for_breakfast()
-        monday = get_week_dates(reference)[0]
-        source_week = self._cached_week(breakfast_config, monday)
+        key = (config, meal, get_week_dates(reference)[0].isoformat())
+        source_week = self._cached_week(key)
         if source_week is None:
             try:
-                source_week = self._source.fetch_week(breakfast_config, reference)
+                source_week = self._source.fetch_week(config, meal, reference)
             except Exception as exc:  # noqa: BLE001
-                return WeekMenuRead(None, breakfast_config, f"{type(exc).__name__}: {exc}")
-            self._store_week(breakfast_config, monday, source_week)
+                return WeekMenuRead(None, config, f"{type(exc).__name__}: {exc}")
+            self._store_week(key, source_week)
+        return WeekMenuRead(source_week, config)
 
-        return WeekMenuRead(source_week, breakfast_config)
-
-    def _cached_week(self, config: SchoolCafeConfig, monday: date) -> list[DayMenu] | None:
-        key = (config, monday.isoformat())
+    def _cached_week(self, key: _CacheKey) -> list[DayMenu] | None:
         entry = self._cache.get(key)
         if entry is None:
             return None
@@ -91,11 +80,11 @@ class WeekMenu:
             return None
         return week
 
-    def _store_week(self, config: SchoolCafeConfig, monday: date, week: list[DayMenu]) -> None:
+    def _store_week(self, key: _CacheKey, week: list[DayMenu]) -> None:
         if len(self._cache) >= _CACHE_MAX_ENTRIES:
-            oldest = min(self._cache, key=lambda key: self._cache[key][0])
+            oldest = min(self._cache, key=lambda cached: self._cache[cached][0])
             self._cache.pop(oldest, None)
-        self._cache[(config, monday.isoformat())] = (self._clock() + _CACHE_TTL_SECONDS, week)
+        self._cache[key] = (self._clock() + _CACHE_TTL_SECONDS, week)
 
 
 def _display_week(week: list[DayMenu], display: MenuItemDisplayRead) -> list[DayMenu]:

@@ -1,4 +1,4 @@
-"""Concrete Skylight adapter for Meal-plan Publication."""
+"""The Skylight adapter seam and its pyskylight implementation."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ import os
 from dataclasses import dataclass
 from datetime import date as date_cls
 from datetime import timedelta
-from typing import Any
+from typing import Any, Protocol
 
 from dotenv import load_dotenv
 from pyskylight import SkylightClient
 
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
+from lunch_planner.school_menu.models import Meal
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _env_loaded = False
@@ -107,6 +108,30 @@ def _extract_notes(sitting: Any) -> str:
     return ""
 
 
+class SkylightAdapter(Protocol):
+    """External seam through which Meal-plan and Breakfast Publication write to Skylight."""
+
+    def resolve_category_id(self, meal: Meal) -> str | None: ...
+
+    def list_recipes(self) -> list[SkylightRecipe]: ...
+
+    def list_sittings(self, menu_date: str, category_id: str) -> list[SkylightSitting]: ...
+
+    def delete_sitting(self, sitting_id: str, menu_date: str) -> None: ...
+
+    def create_recipe(self, summary: str, description: str, category_id: str) -> SkylightRecipe: ...
+
+    def create_sitting(
+        self,
+        menu_date: str,
+        category_id: str,
+        recipe_id: str,
+        notes: str = "",
+    ) -> SkylightSitting: ...
+
+    def close(self) -> None: ...
+
+
 class PyskylightAdapter:
     """Translate pyskylight behavior into the publication adapter seam."""
 
@@ -114,15 +139,9 @@ class PyskylightAdapter:
         self._client = client
         self._frame_id = frame_id
 
-    def resolve_lunch_category_id(self) -> str | None:
+    def resolve_category_id(self, meal: Meal) -> str | None:
         for category in self._client.list_meal_categories(self._frame_id):
-            if (category.label or "").lower() == "lunch":
-                return str(category.id)
-        return None
-
-    def resolve_breakfast_category_id(self) -> str | None:
-        for category in self._client.list_meal_categories(self._frame_id):
-            if (category.label or "").lower() == "breakfast":
+            if (category.label or "").lower() == meal.value:
                 return str(category.id)
         return None
 
@@ -132,7 +151,7 @@ class PyskylightAdapter:
             for recipe in self._client.list_recipes(self._frame_id)
         ]
 
-    def _list_sittings_for_category(self, menu_date: str, category_id: str) -> list[SkylightSitting]:
+    def list_sittings(self, menu_date: str, category_id: str) -> list[SkylightSitting]:
         query_max = (date_cls.fromisoformat(menu_date) + timedelta(days=1)).isoformat()
         try:
             sittings = self._client.list_sittings(
@@ -152,12 +171,6 @@ class PyskylightAdapter:
             if str(sitting.meal_category_id) == str(category_id)
             and _sitting_falls_on_date(sitting, menu_date)
         ]
-
-    def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]:
-        return self._list_sittings_for_category(menu_date, lunch_id)
-
-    def list_breakfast_sittings(self, menu_date: str, breakfast_id: str) -> list[SkylightSitting]:
-        return self._list_sittings_for_category(menu_date, breakfast_id)
 
     def delete_sitting(self, sitting_id: str, menu_date: str) -> None:
         self._client.delete_sitting(self._frame_id, sitting_id, menu_date)
@@ -191,37 +204,6 @@ class PyskylightAdapter:
             meal_recipe_id=str(getattr(sitting, "meal_recipe_id", None) or recipe_id),
             notes=_extract_notes(sitting) or notes,
         )
-
-    def update_sitting(
-        self,
-        sitting_id: str,
-        menu_date: str,
-        recipe_id: str,
-        notes: str = "",
-    ) -> SkylightSitting:
-        try:
-            fields: dict[str, Any] = {"meal_recipe_id": recipe_id}
-            if notes:
-                fields["note"] = notes
-                fields["notes"] = notes
-            sitting = self._client.update_sitting(
-                self._frame_id,
-                sitting_id,
-                **fields,
-            )
-            return SkylightSitting(
-                id=str(sitting.id),
-                meal_recipe_id=str(getattr(sitting, "meal_recipe_id", recipe_id) or recipe_id),
-                notes=_extract_notes(sitting) or notes,
-            )
-        except Exception:
-            # Skylight PATCH meals/sittings/{id} returns 404; delete instance and re-create
-            try:
-                self.delete_sitting(sitting_id, menu_date)
-            except Exception:  # noqa: BLE001
-                pass
-            category_id = self.resolve_breakfast_category_id() or ""
-            return self.create_sitting(menu_date, category_id, recipe_id, notes)
 
     def close(self) -> None:
         self._client.close()

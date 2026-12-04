@@ -14,7 +14,7 @@ from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.planner import persistence as db
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, Special, read_breakfast_specials
-from lunch_planner.school_menu.models import get_week_dates
+from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.week_menu import read_week_menu
 
 SelectionPublicationState = Literal["pending", "published", "make_at_home"]
@@ -92,7 +92,7 @@ class WeekPlannerReadback:
             prev_week=(ref - timedelta(days=7)).isoformat(),
             next_week=(ref + timedelta(days=7)).isoformat(),
             today=date.today().isoformat(),
-            school_cfg=menu.source_config,
+            school_cfg=_school_menu_config_payload(menu.source_config),
             skylight_cfg=_published_skylight_config(),
             menu_error=menu.error,
         )
@@ -171,6 +171,19 @@ class MonthPlannerReadback:
             "menu_catalog_freshness": self.menu_catalog_freshness,
             "breakfast_specials": self.breakfast_specials,
         }
+
+
+def _school_menu_config_payload(config: SchoolCafeConfig | None) -> dict[str, str] | None:
+    """Keep the Week Planner's established lunch School Menu configuration shape."""
+    if config is None:
+        return None
+    return {
+        "school_id": config.school_id,
+        "serving_line": config.lunch_serving_line,
+        "meal_type": "Lunch",
+        "grade": config.grade,
+        "breakfast_serving_line": config.breakfast_serving_line,
+    }
 
 
 def _special_texts(specials: dict[date, BreakfastSpecialResult]) -> dict[str, str | None]:

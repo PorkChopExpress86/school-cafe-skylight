@@ -7,12 +7,13 @@ import argparse
 import json
 import sys
 import urllib.error
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
 from lunch_planner.menu_catalog.display import cased_menu_item
-from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
-from lunch_planner.school_menu.school_cafe_adapter import date_key, extract_items, fetch_weekly_menu
+from lunch_planner.school_menu.models import Meal, SchoolCafeConfig, get_week_dates
+from lunch_planner.school_menu.school_cafe_adapter import date_key, extract_items, fetch_weekly_menu, serving_line
 
 
 def format_day(entries: Any) -> str | None:
@@ -23,14 +24,14 @@ def format_day(entries: Any) -> str | None:
     return "\n".join(f"  - {cased_menu_item(item.description)}" for item in items)
 
 
-def print_menu(menu: dict[str, Any], reference: date, config: SchoolCafeConfig) -> None:
+def print_menu(menu: dict[str, Any], reference: date, config: SchoolCafeConfig, meal: Meal) -> None:
     """Print one formatted Monday-through-Friday SchoolCafe week."""
     week_dates = get_week_dates(reference)
     monday = week_dates[0]
     friday = week_dates[-1]
     header = f"Week of {monday.strftime('%b %d')} - {friday.strftime('%b %d, %Y')}"
     print(header)
-    print(f"School ID: {config.school_id} | Serving Line: {config.serving_line} | Meal: {config.meal_type}")
+    print(f"School ID: {config.school_id} | Serving Line: {serving_line(config, meal)} | Meal: {meal.value}")
     print("=" * len(header))
 
     for day_name, day_date in zip(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], week_dates):
@@ -44,11 +45,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Download the weekly school menu from SchoolCafe.")
     parser.add_argument("--school-id", required=True, help="SchoolCafe school ID")
     parser.add_argument(
-        "--serving-line",
-        default="TD Lunch Elementary",
-        help="Serving line identifier (default: 'TD Lunch Elementary' for CFISD elementary)",
+        "--meal",
+        choices=[meal.value for meal in Meal],
+        default=Meal.LUNCH.value,
+        help="Meal to fetch (default: lunch)",
     )
-    parser.add_argument("--meal-type", default="Lunch", help="Meal type, e.g. Lunch or Breakfast (default: Lunch)")
+    parser.add_argument(
+        "--serving-line",
+        help="Serving line override (default: 'TD Lunch Elementary' or 'Breakfast - ELE' for CFISD elementary)",
+    )
     parser.add_argument("--grade", default="02", help="Grade code (default: '02'). CFISD uses PK, KG, 01-05.")
     parser.add_argument(
         "--date",
@@ -65,9 +70,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Invalid date: {args.date}. Use YYYY-MM-DD.", file=sys.stderr)
         return 2
 
-    config = SchoolCafeConfig(args.school_id, args.serving_line, args.meal_type, args.grade)
+    meal = Meal(args.meal)
+    config = SchoolCafeConfig(args.school_id, grade=args.grade)
+    if args.serving_line:
+        config = replace(config, lunch_serving_line=args.serving_line, breakfast_serving_line=args.serving_line)
     try:
-        menu = fetch_weekly_menu(config, target)
+        menu = fetch_weekly_menu(config, meal, target)
     except urllib.error.HTTPError as exc:
         print(f"HTTP error: {exc.code} {exc.reason}", file=sys.stderr)
         return 1
@@ -87,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(menu, indent=2))
     else:
-        print_menu(menu, target, config)
+        print_menu(menu, target, config, meal)
     return 0
 
 

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from conftest import MENU_DATE, FakeSkylightClient
+import pytest
+from conftest import MENU_DATE, FakeObj, FakeSkylightClient
 
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
 from lunch_planner.publication.skylight_adapter import PyskylightAdapter
+from lunch_planner.school_menu.models import Meal
 
 
 def test_adapter_returns_only_publication_owned_recipe_and_sitting_fields():
@@ -17,34 +19,58 @@ def test_adapter_returns_only_publication_owned_recipe_and_sitting_fields():
     assert recipe == SkylightRecipe(id=client.recipes[0].id, summary="P- Cheese Pizza")
     assert sitting == SkylightSitting(id=client.sittings[0].id, meal_recipe_id=client.recipes[0].id)
     assert adapter.list_recipes() == [recipe]
-    assert adapter.list_lunch_sittings(MENU_DATE, "cat-lunch") == [
-        sitting
-    ]
+    assert adapter.list_sittings(MENU_DATE, "cat-lunch") == [sitting]
 
 
-def test_adapter_resolves_breakfast_category_and_captures_notes():
+@pytest.mark.parametrize(
+    ("meal", "label"),
+    [(Meal.LUNCH, "LUNCH"), (Meal.LUNCH, "lunch"), (Meal.BREAKFAST, "Breakfast"), (Meal.BREAKFAST, "BREAKFAST")],
+)
+def test_category_lookup_matches_the_meal_label_ignoring_case(meal, label):
+    client = FakeSkylightClient()
+    client.categories = [FakeObj(id="cat-dinner", label="Dinner"), FakeObj(id="cat-match", label=label)]
+
+    assert PyskylightAdapter(client, "frame-1").resolve_category_id(meal) == "cat-match"
+
+
+@pytest.mark.parametrize("meal", list(Meal))
+def test_category_lookup_returns_none_without_a_matching_label(meal):
+    client = FakeSkylightClient()
+    client.categories = [FakeObj(id="cat-dinner", label="Dinner"), FakeObj(id="cat-none", label=None)]
+
+    assert PyskylightAdapter(client, "frame-1").resolve_category_id(meal) is None
+
+
+def test_sitting_listing_filters_by_category_and_date():
     client = FakeSkylightClient()
     adapter = PyskylightAdapter(client, "frame-1")
-    assert adapter.resolve_breakfast_category_id() is None
-
-    from conftest import FakeObj
-    client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
-    assert adapter.resolve_breakfast_category_id() == "cat-breakfast"
-
     recipe = adapter.create_recipe("French Toast Sticks", "", "cat-breakfast")
-    sitting = adapter.create_sitting(
-        MENU_DATE, "cat-breakfast", recipe.id, notes="[School Breakfast]"
-    )
-    assert sitting == SkylightSitting(
-        id=client.sittings[0].id,
-        meal_recipe_id=recipe.id,
-        notes="[School Breakfast]",
-    )
-    assert adapter.list_breakfast_sittings(MENU_DATE, "cat-breakfast") == [sitting]
+    wanted = adapter.create_sitting(MENU_DATE, "cat-breakfast", recipe.id)
+    adapter.create_sitting(MENU_DATE, "cat-lunch", recipe.id)
+    adapter.create_sitting("2026-08-13", "cat-breakfast", recipe.id)
 
-    new_recipe = adapter.create_recipe("Pancakes", "", "cat-breakfast")
-    updated = adapter.update_sitting(
-        sitting.id, MENU_DATE, recipe_id=new_recipe.id, notes="[School Breakfast]"
-    )
-    assert updated.meal_recipe_id == new_recipe.id
-    assert updated.notes == "[School Breakfast]"
+    assert adapter.list_sittings(MENU_DATE, "cat-breakfast") == [wanted]
+
+
+def test_sitting_listing_wraps_client_errors_with_the_date():
+    client = FakeSkylightClient()
+
+    def fail(frame_id, date_min, date_max):
+        raise ConnectionError("offline")
+
+    client.list_sittings = fail
+
+    with pytest.raises(RuntimeError, match=f"list_sittings\\({MENU_DATE}\\): offline"):
+        PyskylightAdapter(client, "frame-1").list_sittings(MENU_DATE, "cat-lunch")
+
+
+def test_sitting_creation_writes_the_note():
+    client = FakeSkylightClient()
+    adapter = PyskylightAdapter(client, "frame-1")
+    recipe = adapter.create_recipe("French Toast Sticks", "", "cat-breakfast")
+
+    sitting = adapter.create_sitting(MENU_DATE, "cat-breakfast", recipe.id, notes="[School Breakfast]")
+
+    assert client.sittings[0].notes == "[School Breakfast]"
+    assert sitting == SkylightSitting(id=client.sittings[0].id, meal_recipe_id=recipe.id, notes="[School Breakfast]")
+    assert adapter.list_sittings(MENU_DATE, "cat-breakfast") == [sitting]

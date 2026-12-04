@@ -20,7 +20,7 @@ from lunch_planner import main as fastapi_app  # noqa: E402
 from lunch_planner.planner import readback as planner_readback  # noqa: E402
 from lunch_planner.publication.skylight_adapter import SkylightCredentials  # noqa: E402
 from lunch_planner.school_menu.breakfast import read_breakfast_specials  # noqa: E402
-from lunch_planner.school_menu.models import DayMenu, MenuItem, get_week_dates  # noqa: E402
+from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig, get_week_dates  # noqa: E402
 from lunch_planner.school_menu.week_menu import WeekMenuRead  # noqa: E402
 
 # A Wednesday, so get_week_dates() yields a full Mon-Fri around it.
@@ -96,14 +96,6 @@ class FakeSkylightClient:
         self.sittings.append(sitting)
         return sitting
 
-    def update_sitting(self, frame_id, sitting_id, **fields):
-        sitting = next((s for s in self.sittings if str(s.id) == str(sitting_id)), None)
-        if sitting is None:
-            raise RuntimeError(f"Sitting {sitting_id} not found")
-        for k, v in fields.items():
-            setattr(sitting, k, v)
-        return sitting
-
     def delete_sitting(self, frame_id, sitting_id, date):
         self.deleted_ids.append(str(sitting_id))
         self.sittings = [s for s in self.sittings if str(s.id) != str(sitting_id)]
@@ -120,7 +112,6 @@ class FakeSkylightClient:
         self,
         summary: str,
         category_id: str = "cat-lunch",
-        notes: str = "",
         menu_date: str = MENU_DATE,
     ) -> FakeObj:
         """Pre-existing recipe + sitting, as if already on the calendar."""
@@ -131,7 +122,7 @@ class FakeSkylightClient:
             meal_category_id=category_id,
             meal_recipe_id=recipe.id,
             dates=[menu_date],
-            notes=notes,
+            notes="",
         )
         self.sittings.append(sitting)
         return sitting
@@ -143,6 +134,39 @@ class FakeSkylightClient:
             recipe = self.recipe_by_id(s.meal_recipe_id)
             out.append(recipe.summary if recipe else "<no recipe>")
         return sorted(out)
+
+
+class InMemorySchoolMenuSource:
+    """In-memory School Menu Source holding week menus by Meal and School Date.
+
+    Every fetch is recorded as (meal, reference), and `fail` makes fetches raise.
+    """
+
+    def __init__(self, config: SchoolCafeConfig | None = SchoolCafeConfig("school-1")) -> None:
+        self.current_config = config
+        self._errors: dict[Meal | None, Exception] = {}
+        self.fetches: list[tuple[Meal, date_cls]] = []
+        self._days: dict[tuple[Meal, date_cls], DayMenu] = {}
+
+    def serve(self, meal: Meal, *days: DayMenu) -> InMemorySchoolMenuSource:
+        """Hold each day's menu for the Meal; returns self for chaining."""
+        for day in days:
+            self._days[(meal, day.date)] = day
+        return self
+
+    def fail(self, error: Exception, meal: Meal | None = None) -> None:
+        """Make fetches of the Meal, or of every Meal when none is given, raise `error`."""
+        self._errors[meal] = error
+
+    def config(self) -> SchoolCafeConfig | None:
+        return self.current_config
+
+    def fetch_week(self, config: SchoolCafeConfig, meal: Meal, reference: date_cls) -> list[DayMenu]:
+        self.fetches.append((meal, reference))
+        error = self._errors.get(meal) or self._errors.get(None)
+        if error is not None:
+            raise error
+        return [self._days[(meal, day)] for day in get_week_dates(reference) if (meal, day) in self._days]
 
 
 @pytest.fixture

@@ -7,7 +7,6 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from threading import Lock
-from typing import Protocol
 
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.publication import persistence as publication_persistence
@@ -19,47 +18,12 @@ from lunch_planner.publication.models import (
     KidPublicationOutcome,
     PublicationResult,
     SkylightRecipe,
-    SkylightSitting,
 )
+from lunch_planner.publication.skylight_adapter import SkylightAdapter
+from lunch_planner.school_menu.models import Meal
 
 _publication_lock = Lock()
 _active_publications: set[tuple[str, str]] = set()
-
-
-class SkylightAdapter(Protocol):
-    """External seam used by Meal-plan Publication."""
-
-    def resolve_lunch_category_id(self) -> str | None: ...
-
-    def resolve_breakfast_category_id(self) -> str | None: ...
-
-    def list_recipes(self) -> list[SkylightRecipe]: ...
-
-    def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]: ...
-
-    def list_breakfast_sittings(self, menu_date: str, breakfast_id: str) -> list[SkylightSitting]: ...
-
-    def delete_sitting(self, sitting_id: str, menu_date: str) -> None: ...
-
-    def create_recipe(self, summary: str, description: str, category_id: str) -> SkylightRecipe: ...
-
-    def create_sitting(
-        self,
-        menu_date: str,
-        category_id: str,
-        recipe_id: str,
-        notes: str = "",
-    ) -> SkylightSitting: ...
-
-    def update_sitting(
-        self,
-        sitting_id: str,
-        menu_date: str,
-        recipe_id: str,
-        notes: str = "",
-    ) -> SkylightSitting: ...
-
-    def close(self) -> None: ...
 
 
 class MealPlanPublisher:
@@ -115,7 +79,7 @@ class MealPlanPublisher:
                 )
             try:
                 try:
-                    lunch_id = adapter.resolve_lunch_category_id()
+                    lunch_id = adapter.resolve_category_id(Meal.LUNCH)
                     lunch_error = None
                 except Exception as exc:  # noqa: BLE001
                     lunch_id = None
@@ -213,7 +177,7 @@ class MealPlanPublisher:
         owned_ids = {snapshot.sent_sitting_id for snapshot in snapshots if snapshot.sent_sitting_id}
         owned_sittings = []
         try:
-            lunch_sittings = adapter.list_lunch_sittings(menu_date, lunch_id)
+            lunch_sittings = adapter.list_sittings(menu_date, lunch_id)
         except Exception as exc:  # noqa: BLE001
             return DatePublicationOutcome(
                 menu_date=menu_date,

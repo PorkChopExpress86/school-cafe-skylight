@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from fastapi.encoders import jsonable_encoder
+
 from lunch_planner.menu_catalog.persistence import set_menu_override
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
@@ -12,7 +14,7 @@ from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.planner.persistence import log_history
 from lunch_planner.planner.readback import PlannerReadback, WeekPlannerReadback
 from lunch_planner.school_menu.breakfast import NoBreakfast, Special, Unknown
-from lunch_planner.school_menu.models import DayMenu, MenuItem
+from lunch_planner.school_menu.models import DayMenu, MenuItem, SchoolCafeConfig
 from lunch_planner.school_menu.week_menu import WeekMenuRead
 
 
@@ -89,6 +91,29 @@ def test_week_planner_readback_owns_the_complete_week_response(monkeypatch, tmp_
         "school_cfg": None,
         "skylight_cfg": {"frame_id": "frame-1"},
         "menu_error": None,
+    }
+
+
+def test_week_planner_readback_reports_the_lunch_school_menu_configuration(monkeypatch, tmp_path):
+    db_path = tmp_path / "week-config.db"
+    init_db(db_path)
+    config = SchoolCafeConfig("school-1")
+    monkeypatch.setattr(planner_readback, "read_week_menu", lambda _ref, _path: WeekMenuRead([], config))
+    monkeypatch.setattr(planner_readback, "_published_skylight_config", lambda: None)
+    monkeypatch.setattr(
+        planner_readback,
+        "read_breakfast_specials",
+        lambda dates, _path, *, live_fallback: dict.fromkeys(dates, NoBreakfast()),
+    )
+
+    payload = jsonable_encoder(WeekPlannerReadback.read(db_path, date(2026, 8, 12)).as_payload())
+
+    assert payload["school_cfg"] == {
+        "school_id": "school-1",
+        "serving_line": "TD Lunch Elementary",
+        "meal_type": "Lunch",
+        "grade": "02",
+        "breakfast_serving_line": "Breakfast - ELE",
     }
 
 

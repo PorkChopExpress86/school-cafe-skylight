@@ -7,19 +7,18 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.publication.skylight_adapter import (
     PyskylightAdapter,
+    SkylightAdapter,
     skylight_configured,
     skylight_frame_id,
     skylight_login,
 )
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Unknown, read_breakfast_specials
-
-if TYPE_CHECKING:
-    from lunch_planner.publication.publisher import SkylightAdapter
+from lunch_planner.school_menu.models import Meal
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +147,7 @@ class BreakfastPublisher:
         adapter: SkylightAdapter,
     ) -> list[BreakfastDateOutcome]:
         try:
-            breakfast_id = adapter.resolve_breakfast_category_id()
+            breakfast_id = adapter.resolve_category_id(Meal.BREAKFAST)
         except Exception as exc:  # noqa: BLE001
             return [
                 BreakfastDateOutcome(
@@ -204,7 +203,7 @@ class BreakfastPublisher:
         special = None if isinstance(result, NoBreakfast) else result.text
 
         try:
-            sittings = adapter.list_breakfast_sittings(menu_date, breakfast_id)
+            sittings = adapter.list_sittings(menu_date, breakfast_id)
         except Exception as exc:  # noqa: BLE001
             return BreakfastDateOutcome(
                 menu_date=menu_date,
@@ -266,38 +265,41 @@ class BreakfastPublisher:
                     message=f"Could not create sitting: {exc}",
                 )
 
-        primary = owned_sittings[0]
-        if primary.meal_recipe_id != recipe.id or primary.notes != SCHOOL_BREAKFAST_MARKER:
+        current = next(
+            (s for s in owned_sittings if s.meal_recipe_id == recipe.id and s.notes == SCHOOL_BREAKFAST_MARKER),
+            None,
+        )
+        if current is None:
+            # Replace by creating first, so a failure never leaves the date without breakfast
             try:
-                sitting = adapter.update_sitting(
-                    sitting_id=primary.id,
+                current = adapter.create_sitting(
                     menu_date=menu_date,
+                    category_id=breakfast_id,
                     recipe_id=recipe.id,
                     notes=SCHOOL_BREAKFAST_MARKER,
                 )
-                sitting_id = sitting.id
             except Exception as exc:  # noqa: BLE001
                 return BreakfastDateOutcome(
                     menu_date=menu_date,
                     status="failed",
                     special=special,
-                    message=f"Could not update sitting {primary.id}: {exc}",
+                    message=f"Could not create the replacement sitting; kept the old sitting: {exc}",
                 )
-        else:
-            sitting_id = primary.id
 
-        # Delete any duplicate owned sittings from previous runs
-        for dup in owned_sittings[1:]:
+        # Delete replaced and duplicate owned sittings; a leftover is removed on the next run
+        for stale in owned_sittings:
+            if stale.id == current.id:
+                continue
             try:
-                adapter.delete_sitting(dup.id, menu_date)
+                adapter.delete_sitting(stale.id, menu_date)
             except Exception as exc:  # noqa: BLE001
-                logger.warning("Failed to delete duplicate owned breakfast sitting %s: %s", dup.id, exc)
+                logger.warning("Failed to delete stale owned breakfast sitting %s: %s", stale.id, exc)
 
         return BreakfastDateOutcome(
             menu_date=menu_date,
             status="updated",
             special=special,
-            sitting_id=sitting_id,
+            sitting_id=current.id,
         )
 
 

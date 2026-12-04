@@ -4,111 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from threading import Event
+
+from in_memory_skylight import InMemorySkylightAdapter
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome
-from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
+from lunch_planner.publication.models import SkylightSitting
 from lunch_planner.publication.publisher import MealPlanPublisher
-
-
-@dataclass(frozen=True)
-class _StoredSitting:
-    id: str
-    menu_date: str
-    meal_category_id: str
-    meal_recipe_id: str
-
-
-class InMemorySkylightAdapter:
-    """Skylight adapter used only at the external publication seam."""
-
-    def __init__(self) -> None:
-        self.recipes: list[SkylightRecipe] = []
-        self.sittings: list[_StoredSitting] = []
-        self.fail_delete_ids: set[str] = set()
-        self.fail_list_dates: set[str] = set()
-        self.fail_create_recipe_summaries: set[str] = set()
-        self.fail_create_sitting_summaries: set[str] = set()
-        self.fail_recipe_discovery = False
-        self.fail_category_discovery = False
-        self.on_list_sittings: Callable[[str], None] | None = None
-        self.closed = False
-
-    def resolve_lunch_category_id(self) -> str:
-        if self.fail_category_discovery:
-            raise RuntimeError("simulated category discovery failure")
-        return "cat-lunch"
-
-    def list_recipes(self) -> list[SkylightRecipe]:
-        if self.fail_recipe_discovery:
-            raise RuntimeError("simulated recipe discovery failure")
-        return list(self.recipes)
-
-    def list_lunch_sittings(self, menu_date: str, _lunch_id: str) -> list[SkylightSitting]:
-        if self.on_list_sittings is not None:
-            self.on_list_sittings(menu_date)
-        if menu_date in self.fail_list_dates:
-            raise RuntimeError("simulated discovery failure")
-        return [
-            SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id)
-            for sitting in self.sittings
-            if sitting.menu_date == menu_date and sitting.meal_category_id == "cat-lunch"
-        ]
-
-    def delete_sitting(self, sitting_id: str, menu_date: str) -> None:
-        if sitting_id in self.fail_delete_ids:
-            raise RuntimeError("simulated removal failure")
-        self.sittings = [
-            sitting
-            for sitting in self.sittings
-            if not (sitting.id == sitting_id and sitting.menu_date == menu_date)
-        ]
-
-    def create_recipe(self, summary: str, description: str, category_id: str) -> SkylightRecipe:
-        if summary in self.fail_create_recipe_summaries:
-            raise RuntimeError("simulated recipe failure")
-        recipe = SkylightRecipe(
-            id=f"recipe-{len(self.recipes) + 1}",
-            summary=summary,
-        )
-        self.recipes.append(recipe)
-        return recipe
-
-    def create_sitting(
-        self,
-        menu_date: str,
-        category_id: str,
-        recipe_id: str,
-        notes: str = "",
-    ) -> SkylightSitting:
-        recipe = next(recipe for recipe in self.recipes if recipe.id == recipe_id)
-        if recipe.summary in self.fail_create_sitting_summaries:
-            raise RuntimeError("simulated sitting failure")
-        sitting = _StoredSitting(
-            id=f"sitting-{len(self.sittings) + 1}",
-            menu_date=menu_date,
-            meal_category_id=category_id,
-            meal_recipe_id=recipe_id,
-        )
-        self.sittings.append(sitting)
-        return SkylightSitting(id=sitting.id, meal_recipe_id=sitting.meal_recipe_id)
-
-    def close(self) -> None:
-        self.closed = True
-
-    def summaries(self) -> list[str]:
-        recipes = {recipe.id: recipe for recipe in self.recipes}
-        return sorted(recipes[sitting.meal_recipe_id].summary for sitting in self.sittings)
-
-    def seed(self, summary: str, menu_date: str) -> None:
-        recipe = self.create_recipe(summary, "seeded", "cat-lunch")
-        self.create_sitting(menu_date, "cat-lunch", recipe.id)
 
 
 class RecordingBreakfastPublication:
@@ -140,11 +47,11 @@ class BlockingSkylightAdapter(InMemorySkylightAdapter):
         self.started = started
         self.release = release
 
-    def list_lunch_sittings(self, menu_date: str, lunch_id: str) -> list[SkylightSitting]:
+    def list_sittings(self, menu_date: str, category_id: str) -> list[SkylightSitting]:
         self.started.set()
         if not self.release.wait(timeout=5):
             raise RuntimeError("test timed out waiting to release publication")
-        return super().list_lunch_sittings(menu_date, lunch_id)
+        return super().list_sittings(menu_date, category_id)
 
 
 def test_publication_publishes_one_date_through_one_interface(tmp_path):
@@ -182,7 +89,7 @@ def test_sitting_creation_failure_is_reported_for_one_kid(tmp_path):
         )
         conn.commit()
     skylight = InMemorySkylightAdapter()
-    skylight.fail_create_sitting_summaries.add("P- Cheese Pizza")
+    skylight.fail("create_sitting", "P- Cheese Pizza")
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
@@ -267,7 +174,7 @@ def test_removal_failure_blocks_new_sittings_for_that_date(tmp_path):
 
     skylight = InMemorySkylightAdapter()
     skylight.seed("P- Old School Lunch", "2026-08-24")
-    skylight.fail_delete_ids.add(str(skylight.sittings[0].id))
+    skylight.fail("delete_sitting", str(skylight.sittings[0].id))
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
@@ -284,7 +191,7 @@ def test_removal_failure_clears_only_successfully_removed_sitting_state(tmp_path
     parker_sitting_id = str(skylight.sittings[0].id)
     skylight.seed("K- Old School Lunch", "2026-08-24")
     kylee_sitting_id = str(skylight.sittings[1].id)
-    skylight.fail_delete_ids.add(kylee_sitting_id)
+    skylight.fail("delete_sitting", kylee_sitting_id)
 
     with get_db(db_path) as conn:
         kids = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM kids")}
@@ -378,7 +285,7 @@ def test_discovery_failure_is_isolated_to_one_date(tmp_path):
         conn.commit()
 
     skylight = InMemorySkylightAdapter()
-    skylight.fail_list_dates.add("2026-08-24")
+    skylight.fail("list_sittings", "2026-08-24")
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
@@ -393,7 +300,7 @@ def test_recipe_discovery_failure_blocks_every_requested_date(tmp_path):
     db_path = tmp_path / "publication.db"
     init_db(db_path)
     skylight = InMemorySkylightAdapter()
-    skylight.fail_recipe_discovery = True
+    skylight.fail("list_recipes")
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
@@ -408,7 +315,7 @@ def test_category_discovery_failure_returns_blocked_outcome(tmp_path):
     db_path = tmp_path / "publication.db"
     init_db(db_path)
     skylight = InMemorySkylightAdapter()
-    skylight.fail_category_discovery = True
+    skylight.fail("resolve_category_id", "lunch")
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
@@ -488,7 +395,7 @@ def test_kid_creation_failure_produces_a_partial_date_outcome(tmp_path):
         conn.commit()
 
     skylight = InMemorySkylightAdapter()
-    skylight.fail_create_recipe_summaries.add("K- Hot Dog")
+    skylight.fail("create_recipe", "K- Hot Dog")
 
     result = _publisher(db_path, lambda: skylight).publish([date(2026, 8, 24)])
 
