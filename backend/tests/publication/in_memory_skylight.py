@@ -52,9 +52,10 @@ class InMemorySkylightAdapter:
         """Undo an earlier ``fail(operation, key)``."""
         self._failures.discard((operation, key))
 
-    def seed(self, summary: str, menu_date: str, meal: str = "Lunch", notes: str = "") -> StoredSitting:
+    def seed(self, summary: str, menu_date: str, meal: Meal = Meal.LUNCH, notes: str = "") -> StoredSitting:
         """A recipe and sitting already on the calendar before publication runs."""
-        category_id = self.categories[meal]
+        category_id = self._category_id(meal)
+        assert category_id is not None
         recipe = SkylightRecipe(id=self._new_id("recipe"), summary=summary)
         self.recipes.append(recipe)
         sitting = StoredSitting(self._new_id("sitting"), menu_date, category_id, recipe.id, notes)
@@ -72,7 +73,7 @@ class InMemorySkylightAdapter:
 
     def resolve_category_id(self, meal: Meal) -> str | None:
         self._check("resolve_category_id", meal.value)
-        return next((cid for label, cid in self.categories.items() if label.lower() == meal.value), None)
+        return self._category_id(meal)
 
     def list_recipes(self) -> list[SkylightRecipe]:
         self._check("list_recipes")
@@ -110,6 +111,9 @@ class InMemorySkylightAdapter:
     def _check(self, operation: str, key: str | None = None) -> None:
         if (operation, None) in self._failures or (key is not None and (operation, key) in self._failures):
             raise RuntimeError(f"simulated {operation} failure")
+
+    def _category_id(self, meal: Meal) -> str | None:
+        return next((cid for label, cid in self.categories.items() if label.lower() == meal.value), None)
 
     def _new_id(self, kind: str) -> str:
         self._next_id += 1

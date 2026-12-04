@@ -9,7 +9,7 @@ from lunch_planner.school_menu.school_cafe_adapter import build_url
 from lunch_planner.school_menu.source import load_school_menu_config
 
 
-def test_build_url_for_lunch_uses_the_lunch_serving_line_and_meal_type() -> None:
+def test_build_url_for_lunch_requests_the_lunch_meal_on_the_lunch_serving_line() -> None:
     url = build_url(SchoolCafeConfig("1234"), Meal.LUNCH, date(2026, 8, 24))
 
     assert "SchoolId=1234" in url
@@ -19,7 +19,7 @@ def test_build_url_for_lunch_uses_the_lunch_serving_line_and_meal_type() -> None
     assert "Grade=02" in url
 
 
-def test_build_url_for_breakfast_uses_the_breakfast_serving_line_and_meal_type() -> None:
+def test_build_url_for_breakfast_requests_the_breakfast_meal_on_the_breakfast_serving_line() -> None:
     url = build_url(SchoolCafeConfig("1234"), Meal.BREAKFAST, date(2026, 8, 24))
 
     assert "SchoolId=1234" in url

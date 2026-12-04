@@ -42,7 +42,7 @@ def test_main_requests_lunch_by_default(monkeypatch, capsys) -> None:
     assert "ServingLine=TD%20Lunch%20Elementary" in url
 
 
-def test_main_requests_the_breakfast_meal_type_and_serving_line(monkeypatch, capsys) -> None:
+def test_main_requests_the_breakfast_meal_on_the_breakfast_serving_line(monkeypatch, capsys) -> None:
     url = _requested_url(monkeypatch, ["--meal", "breakfast"])
 
     assert "MealType=Breakfast" in url
