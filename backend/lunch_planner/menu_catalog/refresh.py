@@ -94,11 +94,7 @@ class MenuCatalogRefresh:
             ]
             total_stored = db.store_menu_items(fetched_weeks, self._db_path)
             if self._on_refresh is not None:
-                try:
-                    refresh_dates = [d for ws in week_starts for d in get_week_dates(ws)]
-                    self._on_refresh(refresh_dates)
-                except Exception:  # noqa: BLE001
-                    pass
+                self._on_refresh([d for ws in week_starts for d in get_week_dates(ws)])
             result = MenuCatalogRefreshResult(
                 attempted_at,
                 "refreshed",
@@ -189,14 +185,10 @@ def _catalog_items(
     items = [(day.date, entree.description, entree.category) for day in days for entree in day.entrees]
 
     if config.meal_type.lower() != "breakfast":
-        breakfast_config = config.for_breakfast()
-        if breakfast_config.serving_line:
-            breakfast_days = source.fetch_week(breakfast_config, week_start)
-            items.extend(
-                (day.date, entree.description, entree.category)
-                for day in breakfast_days
-                for entree in day.entrees
-            )
+        breakfast_days = source.fetch_week(config.for_breakfast(), week_start)
+        items.extend(
+            (day.date, entree.description, entree.category) for day in breakfast_days for entree in day.entrees
+        )
     return items
 
 

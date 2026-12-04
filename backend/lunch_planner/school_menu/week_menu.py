@@ -69,9 +69,6 @@ class WeekMenu:
             return WeekMenuRead(None, None, "SCHOOL_ID not set in .env")
 
         breakfast_config = config.for_breakfast()
-        if not breakfast_config.serving_line:
-            return WeekMenuRead([], breakfast_config)
-
         monday = get_week_dates(reference)[0]
         source_week = self._cached_week(breakfast_config, monday)
         if source_week is None:

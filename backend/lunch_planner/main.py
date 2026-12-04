@@ -14,10 +14,11 @@ from lunch_planner.persistence.connection import DEFAULT_DB_PATH
 from lunch_planner.persistence.connection import get_db as open_database
 from lunch_planner.persistence.schema import init_db as initialize_database
 from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
-from lunch_planner.publication.skylight_adapter import default_skylight_adapter, skylight_frame_id, skylight_login
+from lunch_planner.publication.skylight_adapter import PyskylightAdapter, skylight_frame_id, skylight_login
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = DEFAULT_DB_PATH
+logger = logging.getLogger(__name__)
 
 
 @contextmanager
@@ -37,19 +38,9 @@ def _skylight_login():
     return skylight_login()
 
 
-logger = logging.getLogger(__name__)
-
-
-def _skylight_adapter_factory():
-    adapter = default_skylight_adapter()
-    if adapter is None:
-        raise RuntimeError("Skylight credentials not configured")
-    return adapter
-
-
 def _publish_breakfast(db_path: Path, dates: Sequence[date]) -> None:
     try:
-        BreakfastPublisher(db_path, _skylight_adapter_factory).publish(dates)
+        BreakfastPublisher(db_path, lambda: PyskylightAdapter(_skylight_login(), skylight_frame_id())).publish(dates)
     except Exception:  # noqa: BLE001
         logger.warning("Failed to publish breakfast during catalog refresh", exc_info=True)
 
@@ -65,7 +56,7 @@ app = create_app(
     lambda: DB_PATH,
     publication_frame_id=lambda: skylight_frame_id(),
     publication_login=lambda: _skylight_login(),
-    report_failure=logging.getLogger(__name__).warning,
+    report_failure=logger.warning,
     refresh_factory=_default_refresh_factory,
     static_dir=BACKEND_DIR / "static",
 )

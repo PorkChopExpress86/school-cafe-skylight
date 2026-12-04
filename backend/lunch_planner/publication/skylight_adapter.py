@@ -63,17 +63,6 @@ def skylight_frame_id() -> str:
     return skylight_credentials().frame_id
 
 
-def default_skylight_adapter() -> PyskylightAdapter | None:
-    """Return a configured Skylight adapter if credentials are present, else None."""
-    try:
-        creds = skylight_credentials()
-        if not creds.frame_id or not creds.email or not creds.password:
-            return None
-        return PyskylightAdapter(skylight_login(), creds.frame_id)
-    except Exception:  # noqa: BLE001
-        return None
-
-
 def skylight_login() -> SkylightClient:
     """Open a Skylight client, retrying once after a stale cached token."""
     credentials = skylight_credentials()

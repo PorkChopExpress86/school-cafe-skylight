@@ -65,7 +65,7 @@ def resolve_featured_breakfast_special(
     special = next(
         (
             cleaned
-            for cleaned in (clean_menu_description(item).strip() for item in item_list)
+            for cleaned in (clean_menu_description(item) for item in item_list)
             if cleaned and not is_breakfast_staple(cleaned, staples=staples)
         ),
         fallback,

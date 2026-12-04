@@ -79,7 +79,6 @@ class BreakfastPublisher:
         dates: Sequence[date],
         adapter: SkylightAdapter,
     ) -> list[BreakfastDateOutcome]:
-        """Publish breakfast specials for a sequence of dates to Skylight."""
         try:
             breakfast_id = adapter.resolve_breakfast_category_id()
         except Exception as exc:  # noqa: BLE001
@@ -114,10 +113,7 @@ class BreakfastPublisher:
                 for d in dates
             ]
 
-        try:
-            db_breakfast = catalog_db.fetch_breakfast_items_for_dates([d.isoformat() for d in dates], self._db_path)
-        except Exception:  # noqa: BLE001
-            db_breakfast = {}
+        db_breakfast = catalog_db.fetch_breakfast_items_for_dates([d.isoformat() for d in dates], self._db_path)
         display = MenuItemDisplayRead.read(self._db_path)
 
         return [
@@ -134,7 +130,6 @@ class BreakfastPublisher:
         display: MenuItemDisplayRead,
         recipes: dict[str, Any],
     ) -> BreakfastDateOutcome:
-        """Publish or reconcile the breakfast special for a single date."""
         menu_date = target_date.isoformat()
         items = raw_items
         fetch_error: str | None = None
