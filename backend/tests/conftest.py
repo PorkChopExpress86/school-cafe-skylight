@@ -120,7 +120,6 @@ class FakeSkylightClient:
         self,
         summary: str,
         category_id: str = "cat-lunch",
-        notes: str = "",
         menu_date: str = MENU_DATE,
     ) -> FakeObj:
         """Pre-existing recipe + sitting, as if already on the calendar."""
@@ -131,7 +130,7 @@ class FakeSkylightClient:
             meal_category_id=category_id,
             meal_recipe_id=recipe.id,
             dates=[menu_date],
-            notes=notes,
+            notes="",
         )
         self.sittings.append(sitting)
         return sitting
