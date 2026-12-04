@@ -9,7 +9,7 @@ export function RefreshHistory({ attempts }: RefreshHistoryProps) {
     <section className="bg-slate-900 rounded-xl shadow-lg border border-slate-800 overflow-hidden">
       <div className="px-5 py-3.5 bg-slate-850 border-b border-slate-800">
         <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Sync Log History</h2>
-        <p className="text-xs text-slate-400 mt-0.5">Most recent first. The running app makes one scheduled Sunday attempt at 3:00 AM Central Time.</p>
+        <p className="text-xs text-slate-400 mt-0.5">Most recent first. The running app makes one scheduled attempt each day at 3:00 AM Central Time.</p>
       </div>
       {attempts.length === 0 ? (
         <div className="px-5 py-6 text-sm text-slate-500 italic text-center">No sync attempts recorded yet.</div>

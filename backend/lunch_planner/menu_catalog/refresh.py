@@ -15,7 +15,6 @@ from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
 
 REFRESH_WEEKS = 4
-_SUNDAY = 6
 _REFRESH_HOUR = 3
 _LOCAL_TIME_ZONE = ZoneInfo("America/Chicago")
 _POLL_INTERVAL_SECONDS = 600
@@ -119,14 +118,14 @@ class MenuCatalogRefresh:
         return self._log_attempt(result)
 
     def run_if_due(self, now: datetime) -> MenuCatalogRefreshResult:
-        """Apply the Sunday 03:00 America/Chicago scheduling policy."""
+        """Apply the daily 03:00 America/Chicago scheduling policy."""
         local_now = now.astimezone(_LOCAL_TIME_ZONE) if now.tzinfo else now.replace(tzinfo=_LOCAL_TIME_ZONE)
         local_attempted_at = local_now.replace(tzinfo=None)
-        if local_now.weekday() != _SUNDAY or local_now.hour != _REFRESH_HOUR:
+        if local_now.hour != _REFRESH_HOUR:
             return MenuCatalogRefreshResult(
                 local_attempted_at,
                 "not_due",
-                "The Sunday 03:00 Central Time window is not active.",
+                "The daily 03:00 Central Time window is not active.",
             )
 
         try:

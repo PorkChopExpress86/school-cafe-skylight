@@ -70,7 +70,7 @@ Append-only activity log shown on the dashboard. Pruned to
 
 ### menu_items
 
-Cached entrees from the automated Sunday SchoolCafé sync. Only entrees are
+Cached entrees from the automated daily SchoolCafé sync. Only entrees are
 stored — the admin page lists exactly what's pickable.
 
 | Column | Type | Notes |

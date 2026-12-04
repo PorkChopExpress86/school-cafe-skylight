@@ -98,10 +98,20 @@ def test_schedule_returns_not_due_without_loading_the_source(tmp_path) -> None:
     source = _Source()
     refresh = MenuCatalogRefresh(tmp_path / "catalog.db", source)
 
-    result = refresh.run_if_due(datetime(2026, 8, 31, 3, 0))
+    result = refresh.run_if_due(datetime(2026, 8, 31, 4, 0))
 
     assert result.status == "not_due"
     assert source.fetches == []
+
+
+def test_schedule_refreshes_on_a_weekday_at_three(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+
+    result = MenuCatalogRefresh(db_path, _Source()).run_if_due(datetime(2026, 9, 2, 3, 5))
+
+    assert result.status == "refreshed"
+    assert result.weeks_covered == ("2026-08-31", "2026-09-07", "2026-09-14", "2026-09-21")
 
 
 def test_schedule_skips_a_day_that_already_has_an_attempt(tmp_path) -> None:
