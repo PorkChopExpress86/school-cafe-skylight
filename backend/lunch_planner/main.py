@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -40,4 +41,6 @@ app = create_app(
     publication_login=lambda: _skylight_login(),
     report_failure=logger.warning,
     static_dir=BACKEND_DIR / "static",
+    # Host names the planner is opened by; set ALLOWED_HOSTS to add the tailnet IP or name.
+    allowed_hosts=[h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()],
 )

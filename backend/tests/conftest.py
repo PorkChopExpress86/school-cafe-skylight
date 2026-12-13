@@ -206,7 +206,7 @@ def app_module(tmp_path, monkeypatch):
 def client(app_module):
     from fastapi.testclient import TestClient
 
-    return TestClient(app_module.app)
+    return TestClient(app_module.app, base_url="http://localhost")
 
 
 @pytest.fixture

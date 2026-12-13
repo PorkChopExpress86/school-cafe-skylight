@@ -34,6 +34,7 @@ def test_application_starts_refresh_and_serves_health_before_spa_fallback(tmp_pa
         report_failure=lambda _message: None,
         refresh_factory=lambda _database_path: refresh,
         static_dir=static_dir,
+        allowed_hosts=["testserver"],
     )
 
     with TestClient(app) as client:
