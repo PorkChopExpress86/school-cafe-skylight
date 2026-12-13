@@ -84,6 +84,7 @@ def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summar
         report_failure=lambda _message: None,
         refresh_factory=lambda db_path: MenuCatalogRefresh(db_path, source, Breakfast()),
         static_dir=tmp_path / "static",
+        allowed_hosts=["testserver"],
     )
 
     with TestClient(app) as client:
