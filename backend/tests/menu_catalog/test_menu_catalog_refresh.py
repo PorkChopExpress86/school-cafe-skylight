@@ -377,11 +377,11 @@ def test_failed_refresh_does_not_publish_breakfast(tmp_path) -> None:
     assert breakfast.published == []
 
 
-def _standard_refresh(db_path, *, configured: bool, adapter=None):
+def _standard_refresh(db_path, *, configured: bool, adapter=None, source=None):
     """The standard factory over an offline School Menu Source and Skylight Connection."""
     credentials = TEST_CREDENTIALS if configured else replace(TEST_CREDENTIALS, password="")
     skylight = InMemorySkylightConnection(adapter, credentials=credentials)
-    source = _source()
+    source = source or _source()
     return menu_catalog_refresh.standard_menu_catalog_refresh(
         db_path, source, skylight, BreakfastSpecials(WeekMenu(source))
     )
@@ -400,6 +400,40 @@ def test_standard_refresh_attaches_breakfast_publication(tmp_path) -> None:
     assert all(s.category_id == "cat-breakfast" for s in skylight.sittings)
     assert all(s.notes == SCHOOL_BREAKFAST_MARKER for s in skylight.sittings)
     assert skylight.summaries() == ["French Toast Sticks"] * 4
+
+
+def test_standard_refresh_breakfast_publication_adds_no_school_menu_source_fetch(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _source()
+
+    result = _standard_refresh(db_path, configured=True, source=source).refresh(REFERENCE)
+
+    assert result.breakfast == BreakfastPublicationSummary(published=4, skipped=16)
+    assert len(source.fetches) == 2 * menu_catalog_refresh.REFRESH_WEEKS
+    assert {reference for _, reference in source.fetches} == {
+        date(2026, 8, 10) + timedelta(weeks=week) for week in range(menu_catalog_refresh.REFRESH_WEEKS)
+    }
+
+
+def test_standard_refresh_reports_a_weekday_without_breakfast_even_if_the_source_then_fails(tmp_path) -> None:
+    db_path = tmp_path / "catalog.db"
+    init_db(db_path)
+    source = _source()
+    refresh_fetches = 2 * menu_catalog_refresh.REFRESH_WEEKS
+    fetch_week = source.fetch_week
+
+    def fail_after_the_refresh_reads(config, meal, reference):
+        if len(source.fetches) >= refresh_fetches:
+            raise RuntimeError("SchoolCafé went away between the refresh and Breakfast Publication")
+        return fetch_week(config, meal, reference)
+
+    source.fetch_week = fail_after_the_refresh_reads
+
+    result = _standard_refresh(db_path, configured=True, source=source).refresh(REFERENCE)
+
+    assert result.status == "refreshed"
+    assert result.breakfast == BreakfastPublicationSummary(published=4, skipped=16)
 
 
 def test_standard_refresh_without_skylight_credentials_skips_every_date(tmp_path) -> None:

@@ -40,7 +40,8 @@ def create_router(
 
     def _control() -> PublicationControl:
         db_path = database_path()
-        return PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight, breakfast_specials))
+        breakfast = BreakfastPublisher(db_path, skylight, breakfast_specials, live_fallback=True)
+        return PublicationControl(db_path, skylight, breakfast)
 
     @router.post("/send-day")
     def publish_day(request: SendDayRequest) -> dict:

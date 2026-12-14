@@ -30,7 +30,9 @@ def skylight() -> InMemorySkylightAdapter:
     return InMemorySkylightAdapter()
 
 
-def _publish(tmp_path: Path, skylight: InMemorySkylightAdapter, result: BreakfastSpecialResult) -> BreakfastDateOutcome:
+def _publish(
+    tmp_path: Path, skylight: InMemorySkylightAdapter, result: BreakfastSpecialResult, *, live_fallback: bool = True
+) -> BreakfastDateOutcome:
     """Publish MENU_DATE's Breakfast Special, with the in-memory School Menu Source serving the given result."""
     db_path = tmp_path / "app.db"
     init_db(db_path)
@@ -41,7 +43,12 @@ def _publish(tmp_path: Path, skylight: InMemorySkylightAdapter, result: Breakfas
         )
     elif isinstance(result, Unknown):
         source.fail(RuntimeError(result.error), Meal.BREAKFAST)
-    publisher = BreakfastPublisher(db_path, InMemorySkylightConnection(skylight), BreakfastSpecials(WeekMenu(source)))
+    publisher = BreakfastPublisher(
+        db_path,
+        InMemorySkylightConnection(skylight),
+        BreakfastSpecials(WeekMenu(source)),
+        live_fallback=live_fallback,
+    )
     [outcome] = publisher.publish([date.fromisoformat(MENU_DATE)])
     return outcome
 
@@ -173,3 +180,20 @@ def test_missing_breakfast_category_fails_every_date(tmp_path: Path, skylight):
     assert outcome.status == "failed"
     assert "Could not find a 'Breakfast' meal category" in (outcome.message or "")
     assert skylight.sittings == []
+
+
+def test_catalog_only_publication_does_not_read_the_live_breakfast_menu(tmp_path: Path, skylight):
+    stale = skylight.seed("Stale School Special", MENU_DATE, meal=Meal.BREAKFAST, notes=SCHOOL_BREAKFAST_MARKER)
+    source = InMemorySchoolMenuSource()
+    source.serve(Meal.BREAKFAST, DayMenu(date.fromisoformat(MENU_DATE), [MenuItem("Waffles", "BREAKFAST ENTREE")]))
+    db_path = tmp_path / "app.db"
+    init_db(db_path)
+    publisher = BreakfastPublisher(
+        db_path, InMemorySkylightConnection(skylight), BreakfastSpecials(WeekMenu(source)), live_fallback=False
+    )
+
+    [outcome] = publisher.publish([date.fromisoformat(MENU_DATE)])
+
+    assert outcome.status == "removed"
+    assert stale not in skylight.sittings
+    assert source.fetches == []

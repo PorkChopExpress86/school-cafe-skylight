@@ -105,10 +105,19 @@ class BreakfastPublication(Protocol):
 class BreakfastPublisher:
     """Publish school breakfast specials directly to the Skylight Breakfast meal category."""
 
-    def __init__(self, db_path: Path, skylight: SkylightConnection, breakfast_specials: BreakfastSpecials) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        skylight: SkylightConnection,
+        breakfast_specials: BreakfastSpecials,
+        *,
+        live_fallback: bool,
+    ) -> None:
+        """Fix ``live_fallback`` here: when False, a date missing from the Menu Catalog has no breakfast."""
         self._db_path = db_path
         self._skylight = skylight
         self._breakfast_specials = breakfast_specials
+        self._live_fallback = live_fallback
 
     def publish(
         self,
@@ -171,7 +180,7 @@ class BreakfastPublisher:
                 for d in dates
             ]
 
-        specials = self._breakfast_specials.read(dates, self._db_path, live_fallback=True)
+        specials = self._breakfast_specials.read(dates, self._db_path, live_fallback=self._live_fallback)
 
         return [self._publish_single_date(d, adapter, breakfast_id, specials[d], recipes) for d in dates]
 
