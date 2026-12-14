@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import json
 
-from lunch_planner.publication.skylight_adapter import SkylightCredentials
+import pytest
+
+from lunch_planner.publication import skylight_adapter
+from lunch_planner.publication.skylight_adapter import PyskylightConnection, SkylightCredentials
 
 
 class TestPublishedView:
@@ -47,3 +50,28 @@ class TestWeekPayload:
             "email": "test@example.com",
             "frame_id": "frame-1",
         }
+
+
+class TestProductionConnection:
+    @pytest.fixture
+    def complete_env(self, monkeypatch):
+        monkeypatch.setattr(skylight_adapter, "_env_loaded", True)
+        monkeypatch.setenv("SKYLIGHT_EMAIL", "parent@example.com")
+        monkeypatch.setenv("SKYLIGHT_PASSWORD", "hunter2")
+        monkeypatch.setenv("SKYLIGHT_FRAME_ID", "frame-1")
+
+    def test_configured_when_email_password_and_frame_are_all_set(self, complete_env):
+        assert PyskylightConnection().configured is True
+
+    @pytest.mark.parametrize("missing", ["SKYLIGHT_EMAIL", "SKYLIGHT_PASSWORD", "SKYLIGHT_FRAME_ID"])
+    def test_not_configured_and_refuses_a_session_when_a_setting_is_missing(self, complete_env, monkeypatch, missing):
+        monkeypatch.setenv(missing, "")
+        connection = PyskylightConnection()
+
+        assert connection.configured is False
+        with pytest.raises(RuntimeError) as refused:
+            connection.open()  # The login tripwire would raise first if this reached Skylight.
+        assert str(refused.value) == (
+            "Skylight is not configured: set SKYLIGHT_EMAIL, SKYLIGHT_PASSWORD and SKYLIGHT_FRAME_ID in .env."
+        )
+        assert "hunter2" not in str(refused.value)

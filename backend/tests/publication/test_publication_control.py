@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 
+import pytest
 from conftest import FakeSkylightClient
 from in_memory_skylight import TEST_CREDENTIALS, InMemorySkylightConnection
 
@@ -14,6 +15,8 @@ from lunch_planner.publication import control
 from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
 from lunch_planner.publication.skylight_adapter import PyskylightAdapter
+
+NOT_CONFIGURED = "Skylight is not configured: set SKYLIGHT_EMAIL, SKYLIGHT_PASSWORD and SKYLIGHT_FRAME_ID in .env."
 
 
 def _control(db_path, client: FakeSkylightClient) -> PublicationControl:
@@ -66,7 +69,7 @@ def test_control_reports_missing_frame_without_logging_in(tmp_path):
         [date(2026, 8, 24)]
     )
 
-    assert controlled.error == "SKYLIGHT_FRAME_ID is not set in .env."
+    assert controlled.error == NOT_CONFIGURED
     assert controlled.date_results == []
     assert controlled.day_totals == {"2026-08-24": 1}
     assert controlled.day_sent == {"2026-08-24": 0}
@@ -204,3 +207,21 @@ def test_lunch_publication_crash_reports_breakfast_as_not_published(tmp_path, mo
             "ok": False,
             "message": "Breakfast: 2 failed (not published because lunch publishing failed)",
         }
+
+
+
+@pytest.mark.parametrize("missing", ["email", "password", "frame_id"])
+def test_publish_routes_report_an_incomplete_skylight_setup_as_not_configured(client, app_module, missing):
+    app_module.skylight.credentials = replace(TEST_CREDENTIALS, **{missing: ""})
+
+    day = client.post("/api/send-day", json={"menu_date": "2026-08-12"}).json()
+    week = client.post("/api/send-week", json={"date": "2026-08-12"}).json()
+
+    assert (day["ok"], day["message"]) == (False, NOT_CONFIGURED)
+    assert day["breakfast"] == {"ok": True, "message": "Breakfast: 1 skipped (Skylight not configured)"}
+    assert (week["ok"], week["message"]) == (False, NOT_CONFIGURED)
+    assert week["breakfast"] == {"ok": True, "message": "Breakfast: 5 skipped (Skylight not configured)"}
+    assert app_module.skylight.opened == 0
+    for payload in (day, week):
+        assert "secret" not in str(payload)
+        assert "test@example.com" not in str(payload)

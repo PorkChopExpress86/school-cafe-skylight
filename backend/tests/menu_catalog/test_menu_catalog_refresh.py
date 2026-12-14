@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from conftest import InMemorySchoolMenuSource
 from in_memory_skylight import TEST_CREDENTIALS, InMemorySkylightConnection
 
@@ -419,13 +420,15 @@ def test_standard_refresh_without_skylight_credentials_skips_every_date(monkeypa
     assert result.breakfast.message == "Breakfast: 20 skipped (Skylight not configured)"
 
 
-def test_standard_refresh_without_skylight_frame_id_skips_every_date(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("missing", ["SKYLIGHT_EMAIL", "SKYLIGHT_PASSWORD", "SKYLIGHT_FRAME_ID"])
+def test_standard_refresh_with_an_incomplete_skylight_setup_skips_every_date(monkeypatch, tmp_path, missing) -> None:
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
     monkeypatch.setattr(skylight_adapter, "_env_loaded", True)
     monkeypatch.setenv("SKYLIGHT_EMAIL", "parent@example.com")
     monkeypatch.setenv("SKYLIGHT_PASSWORD", "secret")
-    monkeypatch.setenv("SKYLIGHT_FRAME_ID", "")
+    monkeypatch.setenv("SKYLIGHT_FRAME_ID", "frame-1")
+    monkeypatch.setenv(missing, "")
 
     result = menu_catalog_refresh.standard_menu_catalog_refresh(db_path, _source(), PyskylightConnection()).refresh(
         REFERENCE
