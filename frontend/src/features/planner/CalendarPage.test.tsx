@@ -127,6 +127,18 @@ describe("Month Planner Readback calendar", () => {
     expect(calendar.getAttribute("href")).toBe("/calendar?month=2026-09")
   })
 
+  it("shows when the catalog was refreshed by its Central date, whatever zone the browser is in", async () => {
+    // 02:00 UTC on the 12th is 9 PM on the 11th in Chicago.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ...MONTH_RESPONSE, menu_catalog_freshness: "2026-08-12T02:00:00+00:00" }), { headers: { "Content-Type": "application/json" } })),
+    )
+
+    renderCalendarPage()
+
+    expect(await screen.findByText("Menu catalog last refreshed: Aug 11, 2026")).toBeTruthy()
+  })
+
   it("shows local menu availability and opens only an eligible date", async () => {
     vi.stubGlobal(
       "fetch",

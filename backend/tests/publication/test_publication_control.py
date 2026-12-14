@@ -2,15 +2,35 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
-from conftest import FakeSkylightClient
+import pytest
+from conftest import InMemorySchoolMenuSource
+from in_memory_skylight import TEST_CREDENTIALS, InMemorySkylightAdapter, InMemorySkylightConnection
+from school_time import CLOCK
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.publication import control
 from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
+from lunch_planner.school_menu.week_menu import WeekMenu
+
+NOT_CONFIGURED = "Skylight is not configured: set SKYLIGHT_EMAIL, SKYLIGHT_PASSWORD and SKYLIGHT_FRAME_ID in .env."
+
+
+def _breakfast_specials() -> BreakfastSpecials:
+    """The Breakfast Special over an in-memory School Menu Source that serves no breakfast."""
+    return BreakfastSpecials(WeekMenu(InMemorySchoolMenuSource()))
+
+
+def _control(db_path, adapter: InMemorySkylightAdapter) -> PublicationControl:
+    """Publication control over a Skylight Connection that opens the given in-memory adapter."""
+    skylight = InMemorySkylightConnection(adapter)
+    breakfast = BreakfastPublisher(db_path, skylight, _breakfast_specials(), live_fallback=True)
+    return PublicationControl(db_path, skylight, breakfast, CLOCK)
 
 
 def test_control_returns_normalized_publication_and_refreshed_readback(tmp_path):
@@ -24,10 +44,8 @@ def test_control_returns_normalized_publication_and_refreshed_readback(tmp_path)
         )
         conn.commit()
 
-    client = FakeSkylightClient()
-    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
-        [date(2026, 8, 24)]
-    )
+    skylight = InMemorySkylightAdapter()
+    controlled = _control(db_path, skylight).publish([date(2026, 8, 24)])
 
     assert controlled.error is None
     assert controlled.date_results[0].ok is True
@@ -39,18 +57,13 @@ def test_control_returns_normalized_publication_and_refreshed_readback(tmp_path)
         {"kid_name": "Parker", "selection": "Cheese Pizza", "status": "sent"},
         {"kid_name": "Kylee", "selection": "__MAKE_AT_HOME__", "status": "skipped"},
     ]
-    assert client.closed is True
+    assert skylight.closed is True
 
 
 def test_control_reports_missing_frame_without_logging_in(tmp_path):
     db_path = tmp_path / "publication-control.db"
     init_db(db_path)
-    login_called = False
-
-    def login():
-        nonlocal login_called
-        login_called = True
-        raise AssertionError("login should not run without a frame")
+    skylight = InMemorySkylightConnection(credentials=replace(TEST_CREDENTIALS, frame_id=""))
 
     with get_db(db_path) as conn:
         parker_id = conn.execute("SELECT id FROM kids WHERE name = 'Parker'").fetchone()["id"]
@@ -60,11 +73,10 @@ def test_control_reports_missing_frame_without_logging_in(tmp_path):
         )
         conn.commit()
 
-    controlled = PublicationControl(db_path, lambda: "", login, BreakfastPublisher(db_path)).publish(
-        [date(2026, 8, 24)]
-    )
+    breakfast = BreakfastPublisher(db_path, skylight, _breakfast_specials(), live_fallback=True)
+    controlled = PublicationControl(db_path, skylight, breakfast, CLOCK).publish([date(2026, 8, 24)])
 
-    assert controlled.error == "SKYLIGHT_FRAME_ID is not set in .env."
+    assert controlled.error == NOT_CONFIGURED
     assert controlled.date_results == []
     assert controlled.day_totals == {"2026-08-24": 1}
     assert controlled.day_sent == {"2026-08-24": 0}
@@ -74,15 +86,11 @@ def test_control_reports_missing_frame_without_logging_in(tmp_path):
         "ok": True,
         "message": "Breakfast: 1 skipped (Skylight not configured)",
     }
-    assert login_called is False
+    assert skylight.opened == 0
 
 
 def test_day_route_keeps_readback_when_frame_is_missing(client, app_module, monkeypatch):
-    monkeypatch.setattr(
-        app_module,
-        "skylight_frame_id",
-        lambda: "",
-    )
+    monkeypatch.setattr(app_module.skylight, "credentials", replace(TEST_CREDENTIALS, frame_id=""))
 
     response = client.post("/api/send-day", json={"menu_date": "2026-08-12"})
 
@@ -109,11 +117,9 @@ def test_control_reports_multi_date_make_at_home_and_partial_outcomes(tmp_path):
         )
         conn.commit()
 
-    client = FakeSkylightClient()
-    client.fail_create_recipe_for.add("K- Hot Dog")
-    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
-        [date(2026, 8, 24), date(2026, 8, 25)]
-    )
+    skylight = InMemorySkylightAdapter()
+    skylight.fail("create_recipe", "K- Hot Dog")
+    controlled = _control(db_path, skylight).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
     assert controlled.error is None
     assert [(result.menu_date, result.ok) for result in controlled.date_results] == [
@@ -131,9 +137,7 @@ def test_control_reports_multi_date_make_at_home_and_partial_outcomes(tmp_path):
     assert week_payload["sent"] == 1
     assert week_payload["skipped"] == 2
     assert {result["status"] for result in week_payload["results"]} == {"sent", "skipped", "error"}
-    assert week_payload["errors"] == [
-        "recipe_creation(Kylee): simulated create_recipe failure for 'K- Hot Dog'"
-    ]
+    assert week_payload["errors"] == ["recipe_creation(Kylee): simulated create_recipe failure"]
 
 
 def test_control_preserves_unowned_sittings(tmp_path):
@@ -147,15 +151,13 @@ def test_control_preserves_unowned_sittings(tmp_path):
         )
         conn.commit()
 
-    client = FakeSkylightClient()
-    client.seed("P- Old School Lunch")
-    client.seed("Family Taco Night")
-    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
-        [date(2026, 8, 12)]
-    )
+    skylight = InMemorySkylightAdapter()
+    skylight.seed("P- Old School Lunch", "2026-08-12")
+    skylight.seed("Family Taco Night", "2026-08-12")
+    controlled = _control(db_path, skylight).publish([date(2026, 8, 12)])
 
     assert controlled.date_results[0].deleted == 1
-    assert client.summaries() == ["Family Taco Night", "P- Cheese Pizza"]
+    assert skylight.summaries() == ["Family Taco Night", "P- Cheese Pizza"]
 
 
 def test_breakfast_failure_is_reported_beside_published_selections(tmp_path):
@@ -169,10 +171,9 @@ def test_breakfast_failure_is_reported_beside_published_selections(tmp_path):
         )
         conn.commit()
 
-    client = FakeSkylightClient()  # Has no Breakfast meal category, so every breakfast date fails.
-    controlled = PublicationControl(db_path, lambda: "frame-1", lambda: client, BreakfastPublisher(db_path)).publish(
-        [date(2026, 8, 24)]
-    )
+    skylight = InMemorySkylightAdapter()
+    del skylight.categories["Breakfast"]  # Without a Breakfast meal category every breakfast date fails.
+    controlled = _control(db_path, skylight).publish([date(2026, 8, 24)])
 
     for payload in (controlled.as_day_payload(), controlled.as_week_payload()):
         assert payload["ok"] is True
@@ -204,9 +205,7 @@ def test_lunch_publication_crash_reports_breakfast_as_not_published(tmp_path, mo
 
     monkeypatch.setattr(control, "MealPlanPublisher", CrashingPublisher)
 
-    controlled = PublicationControl(
-        db_path, lambda: "frame-1", lambda: FakeSkylightClient(), BreakfastPublisher(db_path)
-    ).publish([date(2026, 8, 24), date(2026, 8, 25)])
+    controlled = _control(db_path, InMemorySkylightAdapter()).publish([date(2026, 8, 24), date(2026, 8, 25)])
 
     assert controlled.error == "RuntimeError: lunch crashed"
     for payload in (controlled.as_day_payload(), controlled.as_week_payload()):
@@ -214,3 +213,20 @@ def test_lunch_publication_crash_reports_breakfast_as_not_published(tmp_path, mo
             "ok": False,
             "message": "Breakfast: 2 failed (not published because lunch publishing failed)",
         }
+
+
+@pytest.mark.parametrize("missing", ["email", "password", "frame_id"])
+def test_publish_routes_report_an_incomplete_skylight_setup_as_not_configured(client, app_module, missing):
+    app_module.skylight.credentials = replace(TEST_CREDENTIALS, **{missing: ""})
+
+    day = client.post("/api/send-day", json={"menu_date": "2026-08-12"}).json()
+    week = client.post("/api/send-week", json={"date": "2026-08-12"}).json()
+
+    assert (day["ok"], day["message"]) == (False, NOT_CONFIGURED)
+    assert day["breakfast"] == {"ok": True, "message": "Breakfast: 1 skipped (Skylight not configured)"}
+    assert (week["ok"], week["message"]) == (False, NOT_CONFIGURED)
+    assert week["breakfast"] == {"ok": True, "message": "Breakfast: 5 skipped (Skylight not configured)"}
+    assert app_module.skylight.opened == 0
+    for payload in (day, week):
+        assert "secret" not in str(payload)
+        assert "test@example.com" not in str(payload)

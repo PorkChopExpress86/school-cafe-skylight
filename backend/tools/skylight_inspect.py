@@ -22,12 +22,13 @@ import argparse
 import json
 import os
 import sys
-from datetime import date as date_cls
 from datetime import timedelta
 from typing import Any
 
 from dotenv import load_dotenv
 from pyskylight import SkylightClient
+
+from lunch_planner.school_clock import SystemSchoolClock
 
 
 def load_config() -> dict[str, str]:
@@ -111,7 +112,7 @@ def cmd_recipes(client: SkylightClient, cfg: dict[str, str], args: argparse.Name
 
 def cmd_plan(client: SkylightClient, cfg: dict[str, str], args: argparse.Namespace) -> None:
     fid = resolve_frame_id(client, cfg)
-    today = date_cls.today()
+    today = SystemSchoolClock().today()
     date_min = args.date_min or today.isoformat()
     if args.date_max:
         date_max = args.date_max

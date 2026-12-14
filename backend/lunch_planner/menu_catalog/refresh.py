@@ -5,23 +5,24 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
-from zoneinfo import ZoneInfo
 
 from lunch_planner.menu_catalog import persistence as db
 from lunch_planner.publication.breakfast_publisher import (
     BreakfastPublication,
     BreakfastPublicationSummary,
-    default_breakfast_publication,
+    BreakfastPublisher,
 )
+from lunch_planner.publication.skylight_adapter import SkylightConnection
+from lunch_planner.school_clock import SchoolClock
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.models import Meal, SchoolCafeConfig, get_week_dates
-from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
+from lunch_planner.school_menu.source import SchoolMenuSource
 
 REFRESH_WEEKS = 4
 _REFRESH_HOUR = 3
-_LOCAL_TIME_ZONE = ZoneInfo("America/Chicago")
 _POLL_INTERVAL_SECONDS = 600
 
 MenuCatalogRefreshStatus = Literal[
@@ -66,20 +67,17 @@ class MenuCatalogRefresh:
         db_path: Path,
         source: SchoolMenuSource,
         breakfast_publication: BreakfastPublication,
+        clock: SchoolClock,
     ) -> None:
         self._db_path = db_path
         self._source = source
         self._breakfast_publication = breakfast_publication
+        self._clock = clock
 
-    def refresh(
-        self,
-        reference: date | None = None,
-        *,
-        attempted_at: datetime | None = None,
-    ) -> MenuCatalogRefreshResult:
-        """Attempt one four-week refresh and log its typed outcome exactly once."""
-        reference = reference or date.today()
-        attempted_at = attempted_at or datetime.now()
+    def refresh(self, reference: date | None = None) -> MenuCatalogRefreshResult:
+        """Attempt one four-week refresh from the given date, or the School Date, and log its outcome once."""
+        reference = reference or self._clock.today()
+        attempted_at = self._clock.now()
         try:
             config = self._source.config()
         except Exception as exc:  # noqa: BLE001
@@ -103,7 +101,7 @@ class MenuCatalogRefresh:
             fetched_weeks = [
                 (week_start, _catalog_items(self._source, config, week_start)) for week_start in week_starts
             ]
-            total_stored = db.store_menu_items(fetched_weeks, self._db_path)
+            total_stored = db.store_menu_items(fetched_weeks, attempted_at, self._db_path)
         except Exception as exc:  # noqa: BLE001
             error = f"{type(exc).__name__}: {exc}"
             return self._log_attempt(
@@ -132,13 +130,12 @@ class MenuCatalogRefresh:
         except Exception as exc:  # noqa: BLE001
             return BreakfastPublicationSummary(failed=len(dates), first_error=f"{type(exc).__name__}: {exc}")
 
-    def run_if_due(self, now: datetime) -> MenuCatalogRefreshResult:
-        """Apply the daily 03:00 America/Chicago scheduling policy."""
-        local_now = now.astimezone(_LOCAL_TIME_ZONE) if now.tzinfo else now.replace(tzinfo=_LOCAL_TIME_ZONE)
-        local_attempted_at = local_now.replace(tzinfo=None)
-        if local_now.hour != _REFRESH_HOUR:
+    def run_if_due(self) -> MenuCatalogRefreshResult:
+        """Apply the daily 03:00 America/Chicago scheduling policy at the School Clock's time."""
+        now = self._clock.now()
+        if now.hour != _REFRESH_HOUR:
             return MenuCatalogRefreshResult(
-                local_attempted_at,
+                now,
                 "not_due",
                 "The daily 03:00 Central Time window is not active.",
             )
@@ -148,27 +145,26 @@ class MenuCatalogRefresh:
         except Exception as exc:  # noqa: BLE001
             error = f"{type(exc).__name__}: {exc}"
             return MenuCatalogRefreshResult(
-                local_attempted_at,
+                now,
                 "failed",
                 f"Could not read refresh history: {error}",
                 error=error,
             )
 
-        today = local_now.date().isoformat()
-        if attempts and attempts[0]["attempted_at"].startswith(today):
+        if attempts and attempts[0]["attempted_at"].startswith(now.date().isoformat()):
             return MenuCatalogRefreshResult(
-                local_attempted_at,
+                now,
                 "already_attempted",
                 "A Menu Catalog Refresh was already attempted today.",
             )
-        return self.refresh(local_now.date(), attempted_at=local_attempted_at)
+        return self.refresh()
 
     async def run_schedule(self, report_failure: FailureReporter) -> None:
         """Poll the scheduling policy until the application lifecycle cancels it."""
         while True:
             try:
                 await asyncio.sleep(_POLL_INTERVAL_SECONDS)
-                outcome = self.run_if_due(datetime.now(UTC))
+                outcome = self.run_if_due()
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # noqa: BLE001
@@ -210,6 +206,18 @@ def _catalog_items(
     ]
 
 
-def default_menu_catalog_refresh(db_path: Path) -> MenuCatalogRefresh:
-    """Create the production Menu Catalog Refresh module with its Breakfast Publication attached."""
-    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource(), default_breakfast_publication(db_path))
+def standard_menu_catalog_refresh(
+    db_path: Path,
+    source: SchoolMenuSource,
+    skylight: SkylightConnection,
+    breakfast_specials: BreakfastSpecials,
+    clock: SchoolClock,
+) -> MenuCatalogRefresh:
+    """Create the Menu Catalog Refresh with its Breakfast Publication attached: the one place it is attached.
+
+    The refresh has just stored everything the School Menu Source returned, so its Breakfast Publication reads
+    the Menu Catalog only: a weekday with no stored breakfast has none, and the source is not read a second time.
+    """
+    return MenuCatalogRefresh(
+        db_path, source, BreakfastPublisher(db_path, skylight, breakfast_specials, live_fallback=False), clock
+    )

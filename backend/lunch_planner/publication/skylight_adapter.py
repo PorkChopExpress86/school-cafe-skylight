@@ -14,6 +14,9 @@ from pyskylight import SkylightClient
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
 from lunch_planner.school_menu.models import Meal
 
+SKYLIGHT_NOT_CONFIGURED_MESSAGE = (
+    "Skylight is not configured: set SKYLIGHT_EMAIL, SKYLIGHT_PASSWORD and SKYLIGHT_FRAME_ID in .env."
+)
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _env_loaded = False
 
@@ -34,6 +37,11 @@ class SkylightCredentials:
     frame_id: str
     base_url: str
 
+    @property
+    def complete(self) -> bool:
+        """Whether email, password, and frame are all known: the one rule for a configured Skylight Connection."""
+        return bool(self.email and self.password and self.frame_id)
+
     def published(self) -> dict[str, str]:
         """The only Skylight configuration a route may return.
 
@@ -43,7 +51,7 @@ class SkylightCredentials:
         return {"email": self.email, "frame_id": self.frame_id}
 
 
-def skylight_credentials() -> SkylightCredentials:
+def _skylight_credentials() -> SkylightCredentials:
     """Load Skylight credentials from the environment."""
     _load_env()
     return SkylightCredentials(
@@ -54,27 +62,8 @@ def skylight_credentials() -> SkylightCredentials:
     )
 
 
-def published_skylight_config() -> dict[str, str]:
-    """Skylight configuration safe to put in an API response."""
-    return skylight_credentials().published()
-
-
-def skylight_configured() -> bool:
-    """Whether Skylight login credentials and the frame identifier are present."""
-    credentials = skylight_credentials()
-    return bool(credentials.email and credentials.password and credentials.frame_id)
-
-
-def skylight_frame_id() -> str:
-    """Return the configured frame identifier without exposing credentials."""
-    return skylight_credentials().frame_id
-
-
-def skylight_login() -> SkylightClient:
+def _login(credentials: SkylightCredentials) -> SkylightClient:
     """Open a Skylight client, retrying once after a stale cached token."""
-    credentials = skylight_credentials()
-    if not credentials.email or not credentials.password:
-        raise RuntimeError("SKYLIGHT_EMAIL and SKYLIGHT_PASSWORD must be set in .env")
     try:
         return SkylightClient.login(
             credentials.email, credentials.password, base_url=credentials.base_url
@@ -130,6 +119,40 @@ class SkylightAdapter(Protocol):
     ) -> SkylightSitting: ...
 
     def close(self) -> None: ...
+
+
+class SkylightConnection(Protocol):
+    """The family's Skylight account and frame: whether it is configured, what a route may show, and sessions."""
+
+    @property
+    def configured(self) -> bool:
+        """Whether Skylight login credentials and the frame identifier are present."""
+        ...
+
+    def published(self) -> dict[str, str]:
+        """The only Skylight configuration a route may return: never the password."""
+        ...
+
+    def open(self) -> SkylightAdapter:
+        """Open one Skylight session; the caller closes it."""
+        ...
+
+
+class PyskylightConnection:
+    """The production Skylight Connection, read from the environment; credentials never leave this module."""
+
+    @property
+    def configured(self) -> bool:
+        return _skylight_credentials().complete
+
+    def published(self) -> dict[str, str]:
+        return _skylight_credentials().published()
+
+    def open(self) -> SkylightAdapter:
+        credentials = _skylight_credentials()
+        if not credentials.complete:
+            raise RuntimeError(SKYLIGHT_NOT_CONFIGURED_MESSAGE)
+        return PyskylightAdapter(_login(credentials), credentials.frame_id)
 
 
 class PyskylightAdapter:

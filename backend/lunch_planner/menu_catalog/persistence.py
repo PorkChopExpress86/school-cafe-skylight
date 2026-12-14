@@ -22,10 +22,8 @@ def fetch_all_overrides(db_path: Path | None = None) -> dict[str, str]:
     return {r["original_description"]: r["replacement_description"] for r in rows}
 
 
-def set_menu_override(
-    original: str, replacement: str, db_path: Path | None = None
-) -> None:
-    """Insert or update display override for `original` and its Title Case variant."""
+def set_menu_override(original: str, replacement: str, at: datetime, db_path: Path | None = None) -> None:
+    """Insert or update display override, changed ``at``, for `original` and its Title Case variant."""
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH
     original = original.strip()
     replacement = replacement.strip()
@@ -33,7 +31,7 @@ def set_menu_override(
         clear_menu_override(original, target_path)
         return
     cased = cased_menu_item(original)
-    now = datetime.now().isoformat(timespec="seconds")
+    now = at.isoformat(timespec="seconds")
     with get_db(target_path) as conn:
         init_menu_tables(conn)
         for key in {original, cased}:
@@ -122,15 +120,22 @@ def fetch_menu_items(db_path: Path | None = None, week_start: str | None = None)
     return [dict(r) for r in rows]
 
 
-def fetch_menu_dates(start_date: str, end_date: str, db_path: Path | None = None) -> set[str]:
-    """Return locally known Menu Catalog dates in one inclusive range."""
+# The one rule for which Meal a stored item belongs to: the Menu Catalog infers it from the SchoolCafé
+# category. A category containing "BREAKFAST" is breakfast, and everything else is lunch.
+_IS_BREAKFAST = "UPPER(category) LIKE '%BREAKFAST%'"
+_IS_LUNCH = f"NOT ({_IS_BREAKFAST})"
+
+
+def fetch_lunch_menu_dates(start_date: str, end_date: str, db_path: Path | None = None) -> set[str]:
+    """Return locally known Menu Catalog dates that have lunch items, in one inclusive range."""
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH
     with get_db(target_path) as conn:
         rows = conn.execute(
-            """
+            f"""
             SELECT DISTINCT menu_date
             FROM menu_items
             WHERE menu_date >= ? AND menu_date <= ?
+              AND {_IS_LUNCH}
             """,
             (start_date, end_date),
         ).fetchall()
@@ -151,7 +156,7 @@ def fetch_breakfast_items_for_dates(
             SELECT menu_date, description
             FROM menu_items
             WHERE menu_date IN ({placeholders})
-              AND UPPER(category) LIKE '%BREAKFAST%'
+              AND {_IS_BREAKFAST}
             ORDER BY menu_date, description
             """,
             dates,
@@ -189,11 +194,11 @@ def fetch_distinct_weeks(db_path: Path | None = None) -> list[str]:
 
 
 def store_menu_items(
-    weeks: list[tuple[date, list[tuple[date, str, str]]]], db_path: Path | None = None
+    weeks: list[tuple[date, list[tuple[date, str, str]]]], fetched_at: datetime, db_path: Path | None = None
 ) -> int:
-    """Atomically store fetched menu entries, returning the number of rows written."""
+    """Atomically store menu entries fetched at ``fetched_at``, returning the number of rows written."""
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH
-    fetched_at = datetime.now().isoformat(timespec="seconds")
+    fetched = fetched_at.isoformat(timespec="seconds")
     stored = 0
     with get_db(target_path) as conn:
         init_menu_tables(conn)
@@ -209,7 +214,7 @@ def store_menu_items(
                             week_start = excluded.week_start,
                             fetched_at = excluded.fetched_at
                     """,
-                    (menu_date.isoformat(), description, category, week_start.isoformat(), fetched_at),
+                    (menu_date.isoformat(), description, category, week_start.isoformat(), fetched),
                 )
                 stored += 1
         conn.commit()

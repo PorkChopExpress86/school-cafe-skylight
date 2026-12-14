@@ -4,22 +4,21 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 from lunch_planner.menu_catalog import persistence as menu_catalog_db
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.planner import persistence as db
 from lunch_planner.planner.models import MAKE_AT_HOME
-from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, Special, read_breakfast_specials
+from lunch_planner.school_clock import SchoolClock
+from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, BreakfastSpecials, Special
 from lunch_planner.school_menu.models import SchoolCafeConfig, get_week_dates
-from lunch_planner.school_menu.week_menu import read_week_menu
+from lunch_planner.school_menu.week_menu import WeekMenu
 
 SelectionPublicationState = Literal["pending", "published", "make_at_home"]
 SchoolMenuAvailability = Literal["available", "menu_unavailable", "non_school"]
-_SCHOOL_TIME_ZONE = ZoneInfo("America/Chicago")
 
 
 @dataclass(frozen=True)
@@ -44,13 +43,6 @@ class PlannerReadback:
         return cls(selections, day_totals, day_sent, history)
 
 
-def _published_skylight_config() -> dict | None:
-    """Load the published Skylight configuration only for the week readback."""
-    from lunch_planner.publication.skylight_adapter import published_skylight_config
-
-    return published_skylight_config()
-
-
 @dataclass(frozen=True)
 class WeekPlannerReadback:
     """The complete current weekly planning view for the route caller."""
@@ -67,13 +59,24 @@ class WeekPlannerReadback:
     menu_error: str | None
 
     @classmethod
-    def read(cls, db_path: Path, ref: date) -> WeekPlannerReadback:
-        """Read the displayed Menu and all planner state for one school week."""
-        menu = read_week_menu(ref, db_path)
+    def read(
+        cls,
+        db_path: Path,
+        ref: date,
+        skylight_cfg: dict | None,
+        week_menu: WeekMenu,
+        breakfast_specials: BreakfastSpecials,
+        clock: SchoolClock,
+    ) -> WeekPlannerReadback:
+        """Read the displayed Menu and all planner state for one school week.
+
+        ``skylight_cfg`` is the Skylight Connection's published configuration, shown with the week.
+        """
+        menu = week_menu.read(ref, db_path)
         dates = [menu_date.isoformat() for menu_date in get_week_dates(ref)]
         planner = PlannerReadback.read(db_path, dates)
         kids = db.load_kids(db_path)
-        specials = read_breakfast_specials(get_week_dates(ref), db_path, live_fallback=True)
+        specials = breakfast_specials.read(get_week_dates(ref), db_path, live_fallback=True)
         daily_breakfast = _special_texts(specials)
 
         return cls(
@@ -91,9 +94,9 @@ class WeekPlannerReadback:
             ref=ref.isoformat(),
             prev_week=(ref - timedelta(days=7)).isoformat(),
             next_week=(ref + timedelta(days=7)).isoformat(),
-            today=date.today().isoformat(),
+            today=clock.today().isoformat(),
             school_cfg=_school_menu_config_payload(menu.source_config),
-            skylight_cfg=_published_skylight_config(),
+            skylight_cfg=skylight_cfg,
             menu_error=menu.error,
         )
 
@@ -133,15 +136,19 @@ class MonthPlannerReadback:
 
     @classmethod
     def read(
-        cls, db_path: Path, requested_month: str | None = None, current_date: date | None = None
+        cls,
+        db_path: Path,
+        breakfast_specials: BreakfastSpecials,
+        clock: SchoolClock,
+        requested_month: str | None = None,
     ) -> MonthPlannerReadback:
         """Read one normalized School Date month without requesting any remote menu data."""
-        current_date = current_date or _school_today()
+        current_date = clock.today()
         reference_month = _month_reference(requested_month, current_date)
         month_dates = _month_dates(reference_month)
-        known_menu_dates = menu_catalog_db.fetch_menu_dates(month_dates[0], month_dates[-1], db_path)
-        specials = read_breakfast_specials([date.fromisoformat(menu_date) for menu_date in month_dates], db_path)
-        breakfast_specials = _special_texts(specials)
+        known_menu_dates = menu_catalog_db.fetch_lunch_menu_dates(month_dates[0], month_dates[-1], db_path)
+        specials = breakfast_specials.read([date.fromisoformat(menu_date) for menu_date in month_dates], db_path)
+        special_texts = _special_texts(specials)
         return cls(
             month=reference_month.strftime("%Y-%m"),
             kids=db.load_kids(db_path),
@@ -152,7 +159,7 @@ class MonthPlannerReadback:
             current_month=current_date.strftime("%Y-%m"),
             availability=_menu_availability(month_dates, known_menu_dates),
             menu_catalog_freshness=menu_catalog_db.fetch_last_successful_sync(db_path),
-            breakfast_specials=breakfast_specials,
+            breakfast_specials=special_texts,
         )
 
     def as_payload(self) -> dict:
@@ -191,10 +198,6 @@ def _special_texts(specials: dict[date, BreakfastSpecialResult]) -> dict[str, st
         school_date.isoformat(): special.text if isinstance(special, Special) else None
         for school_date, special in specials.items()
     }
-
-
-def _school_today() -> date:
-    return datetime.now(_SCHOOL_TIME_ZONE).date()
 
 
 def _month_reference(requested_month: str | None, current_date: date) -> date:

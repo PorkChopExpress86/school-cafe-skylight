@@ -8,10 +8,11 @@ import json
 import sys
 import urllib.error
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from lunch_planner.menu_catalog.display import cased_menu_item
+from lunch_planner.school_clock import SystemSchoolClock, parse_school_date
 from lunch_planner.school_menu.models import Meal, SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.school_cafe_adapter import date_key, extract_items, fetch_weekly_menu, serving_line
 
@@ -57,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--grade", default="02", help="Grade code (default: '02'). CFISD uses PK, KG, 01-05.")
     parser.add_argument(
         "--date",
-        default=date.today().isoformat(),
+        default=SystemSchoolClock().today().isoformat(),
         help="Any date within the target week, YYYY-MM-DD (default: today)",
     )
     parser.add_argument("--save", metavar="FILE", help="Also save the raw JSON response to this file")
@@ -65,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        target = datetime.strptime(args.date, "%Y-%m-%d").date()
+        target = parse_school_date(args.date)
     except ValueError:
         print(f"Invalid date: {args.date}. Use YYYY-MM-DD.", file=sys.stderr)
         return 2

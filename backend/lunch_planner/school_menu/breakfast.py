@@ -17,7 +17,7 @@ from lunch_planner.menu_catalog.display import clean_menu_description
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.menu_catalog.persistence import fetch_breakfast_items_for_dates
 from lunch_planner.school_menu.models import get_week_dates
-from lunch_planner.school_menu.week_menu import WeekMenu, default_week_menu
+from lunch_planner.school_menu.week_menu import WeekMenu
 
 DEFAULT_BREAKFAST_STAPLES: tuple[str, ...] = (
     "Breakfast Bar",
@@ -132,13 +132,3 @@ class BreakfastSpecials:
             live.update(dict.fromkeys(week_dates, []))
             live.update({day.date: [item.description for item in day.entrees] for day in week.days or ()})
         return live
-
-
-_default_breakfast_specials = BreakfastSpecials(default_week_menu)
-
-
-def read_breakfast_specials(
-    dates: Iterable[date], db_path: Path | None = None, *, live_fallback: bool = False
-) -> dict[date, BreakfastSpecialResult]:
-    """Read through the process-wide Breakfast Special module."""
-    return _default_breakfast_specials.read(dates, db_path, live_fallback=live_fallback)

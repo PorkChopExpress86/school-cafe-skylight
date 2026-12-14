@@ -10,7 +10,7 @@ from pathlib import Path
 
 from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig, get_week_dates
-from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
+from lunch_planner.school_menu.source import SchoolMenuSource
 
 _CACHE_TTL_SECONDS = 15 * 60
 _CACHE_MAX_ENTRIES = 16
@@ -97,12 +97,3 @@ def _display_week(week: list[DayMenu], display: MenuItemDisplayRead) -> list[Day
         )
         for day in week
     ]
-
-
-default_week_menu = WeekMenu(SchoolCafeMenuSource())
-
-
-def read_week_menu(reference: date, db_path: Path | None = None) -> WeekMenuRead:
-    """Read through the process-wide Week Menu cache."""
-    return default_week_menu.read(reference, db_path)
-

@@ -1,8 +1,8 @@
-"""In-memory Skylight adapter shared by the Meal-plan and Breakfast Publication tests.
+"""In-memory Skylight adapter and Skylight Connection shared across the offline suite.
 
-It stands in for the production adapter at the publication seam, so publication
+The adapter stands in for the production adapter at the publication seam, so publication
 tests assert Skylight state without going through pyskylight translation. Tests
-of the production adapter itself use the fake pyskylight client in conftest.
+of the production adapter itself use the fake pyskylight client in test_skylight_adapter.
 """
 
 from __future__ import annotations
@@ -11,6 +11,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
+from lunch_planner.publication.skylight_adapter import (
+    SKYLIGHT_NOT_CONFIGURED_MESSAGE,
+    SkylightAdapter,
+    SkylightCredentials,
+)
 from lunch_planner.school_menu.models import Meal
 
 
@@ -23,6 +28,41 @@ class StoredSitting:
     category_id: str
     recipe_id: str
     notes: str = ""
+
+
+TEST_CREDENTIALS = SkylightCredentials(email="test@example.com", password="secret", frame_id="frame-1", base_url="")
+
+
+class InMemorySkylightConnection:
+    """Skylight Connection for tests: opens ``adapter`` (a fresh in-memory adapter by default).
+
+    It publishes ``credentials`` through their own narrowed view, so a route that leaked the
+    password would show it, and is configured when they are complete. A test may replace
+    ``credentials`` to blank a setting.
+    """
+
+    def __init__(
+        self,
+        adapter: SkylightAdapter | None = None,
+        *,
+        credentials: SkylightCredentials = TEST_CREDENTIALS,
+    ) -> None:
+        self.adapter = adapter if adapter is not None else InMemorySkylightAdapter()
+        self.credentials = credentials
+        self.opened = 0
+
+    @property
+    def configured(self) -> bool:
+        return self.credentials.complete
+
+    def published(self) -> dict[str, str]:
+        return self.credentials.published()
+
+    def open(self) -> SkylightAdapter:
+        if not self.configured:
+            raise RuntimeError(SKYLIGHT_NOT_CONFIGURED_MESSAGE)
+        self.opened += 1
+        return self.adapter
 
 
 class InMemorySkylightAdapter:
@@ -63,7 +103,7 @@ class InMemorySkylightAdapter:
         return sitting
 
     def summary_of(self, sitting: StoredSitting) -> str:
-        return next(recipe.summary for recipe in self.recipes if recipe.id == sitting.recipe_id)
+        return next((recipe.summary for recipe in self.recipes if recipe.id == sitting.recipe_id), "<no recipe>")
 
     def summaries(self) -> list[str]:
         """Recipe titles of every sitting on the calendar, sorted."""
