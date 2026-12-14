@@ -34,6 +34,8 @@ production = compose_production()
 app = create_app(
     lambda: DB_PATH,
     skylight=production.skylight,
+    week_menu=production.week_menu,
+    breakfast_specials=production.breakfast_specials,
     refresh_factory=production.refresh_factory,
     report_failure=logger.warning,
     static_dir=BACKEND_DIR / "static",

@@ -16,12 +16,13 @@ from lunch_planner.menu_catalog.readback import MenuCatalogReadback
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, MenuCatalogRefreshResult
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
-from lunch_planner.publication import breakfast_publisher, skylight_adapter
+from lunch_planner.publication import skylight_adapter
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.publication.skylight_adapter import PyskylightConnection
-from lunch_planner.school_menu.breakfast import read_breakfast_specials
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig
+from lunch_planner.school_menu.week_menu import WeekMenu
 from tools import menu_refresh as menu_sync
 
 REFERENCE = date(2026, 8, 12)
@@ -376,25 +377,22 @@ def test_failed_refresh_does_not_publish_breakfast(tmp_path) -> None:
     assert breakfast.published == []
 
 
-def _standard_refresh(monkeypatch, db_path, *, configured: bool, adapter=None):
+def _standard_refresh(db_path, *, configured: bool, adapter=None):
     """The standard factory over an offline School Menu Source and Skylight Connection."""
     credentials = TEST_CREDENTIALS if configured else replace(TEST_CREDENTIALS, password="")
     skylight = InMemorySkylightConnection(adapter, credentials=credentials)
-    # The fake source serves only Mondays; keep the other weekdays from reaching the live Breakfast Menu.
-    monkeypatch.setattr(
-        breakfast_publisher,
-        "read_breakfast_specials",
-        lambda dates, path, *, live_fallback=False: read_breakfast_specials(dates, path),
+    source = _source()
+    return menu_catalog_refresh.standard_menu_catalog_refresh(
+        db_path, source, skylight, BreakfastSpecials(WeekMenu(source))
     )
-    return menu_catalog_refresh.standard_menu_catalog_refresh(db_path, _source(), skylight)
 
 
-def test_standard_refresh_attaches_breakfast_publication(monkeypatch, tmp_path) -> None:
+def test_standard_refresh_attaches_breakfast_publication(tmp_path) -> None:
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
     skylight = InMemorySkylightAdapter()
 
-    result = _standard_refresh(monkeypatch, db_path, configured=True, adapter=skylight).refresh(REFERENCE)
+    result = _standard_refresh(db_path, configured=True, adapter=skylight).refresh(REFERENCE)
 
     assert result.status == "refreshed"
     assert result.breakfast == BreakfastPublicationSummary(published=4, skipped=16)
@@ -404,11 +402,11 @@ def test_standard_refresh_attaches_breakfast_publication(monkeypatch, tmp_path) 
     assert skylight.summaries() == ["French Toast Sticks"] * 4
 
 
-def test_standard_refresh_without_skylight_credentials_skips_every_date(monkeypatch, tmp_path) -> None:
+def test_standard_refresh_without_skylight_credentials_skips_every_date(tmp_path) -> None:
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
 
-    result = _standard_refresh(monkeypatch, db_path, configured=False).refresh(REFERENCE)
+    result = _standard_refresh(db_path, configured=False).refresh(REFERENCE)
 
     assert result.status == "refreshed"
     assert result.breakfast == BreakfastPublicationSummary(skipped=20, skip_reason="Skylight not configured")
@@ -426,9 +424,12 @@ def test_standard_refresh_with_an_incomplete_skylight_setup_skips_every_date(mon
     monkeypatch.setenv("SKYLIGHT_FRAME_ID", "frame-1")
     monkeypatch.setenv(missing, "")
 
-    result = menu_catalog_refresh.standard_menu_catalog_refresh(db_path, _source(), PyskylightConnection()).refresh(
-        REFERENCE
+    source = _source()
+    refresh = menu_catalog_refresh.standard_menu_catalog_refresh(
+        db_path, source, PyskylightConnection(), BreakfastSpecials(WeekMenu(source))
     )
+
+    result = refresh.refresh(REFERENCE)
 
     assert result.breakfast is not None
     assert result.breakfast.message == "Breakfast: 20 skipped (Skylight not configured)"

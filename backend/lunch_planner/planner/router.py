@@ -16,6 +16,8 @@ from lunch_planner.planner.selection_change import SelectionChange, UnknownKidEr
 
 if TYPE_CHECKING:
     from lunch_planner.publication.skylight_adapter import SkylightConnection
+    from lunch_planner.school_menu.breakfast import BreakfastSpecials
+    from lunch_planner.school_menu.week_menu import WeekMenu
 
 MAX_SELECTION_LEN = 200
 
@@ -28,18 +30,26 @@ class SelectRequest(BaseModel):
     selection: str
 
 
-def create_router(database_path: Callable[[], Path], *, skylight: SkylightConnection) -> APIRouter:
-    """Create the Planner router with its application-provided SQLite path and Skylight Connection."""
+def create_router(
+    database_path: Callable[[], Path],
+    *,
+    skylight: SkylightConnection,
+    week_menu: WeekMenu,
+    breakfast_specials: BreakfastSpecials,
+) -> APIRouter:
+    """Create the Planner router with its application-provided SQLite path, Skylight Connection and menus."""
     router = APIRouter(prefix="/api")
 
     @router.get("/week")
     def read_week(date: Annotated[str | None, Query()] = None) -> dict:
         ref = _parse_week_reference(date)
-        return WeekPlannerReadback.read(database_path(), ref, skylight.published()).as_payload()
+        return WeekPlannerReadback.read(
+            database_path(), ref, skylight.published(), week_menu, breakfast_specials
+        ).as_payload()
 
     @router.get("/month")
     def read_month(month: Annotated[str | None, Query()] = None) -> dict:
-        return MonthPlannerReadback.read(database_path(), month).as_payload()
+        return MonthPlannerReadback.read(database_path(), breakfast_specials, month).as_payload()
 
     @router.post("/select")
     def apply_selection(request: SelectRequest) -> dict:

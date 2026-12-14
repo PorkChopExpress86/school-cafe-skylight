@@ -8,7 +8,9 @@ from pathlib import Path
 
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, standard_menu_catalog_refresh
 from lunch_planner.publication.skylight_adapter import PyskylightConnection, SkylightConnection
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.source import SchoolCafeMenuSource
+from lunch_planner.school_menu.week_menu import WeekMenu
 
 
 @dataclass(frozen=True)
@@ -16,14 +18,20 @@ class ProductionComposition:
     """The production external collaborators the application is built from."""
 
     skylight: SkylightConnection
+    week_menu: WeekMenu
+    breakfast_specials: BreakfastSpecials
     refresh_factory: Callable[[Path], MenuCatalogRefresh]
 
 
 def compose_production() -> ProductionComposition:
-    """Build the production Skylight Connection and School Menu Source, and the refresh over them."""
+    """Build the one production School Menu Source, Week Menu and Breakfast Special, and everything over them."""
     skylight = PyskylightConnection()
     source = SchoolCafeMenuSource()
+    week_menu = WeekMenu(source)
+    breakfast_specials = BreakfastSpecials(week_menu)
     return ProductionComposition(
         skylight=skylight,
-        refresh_factory=lambda db_path: standard_menu_catalog_refresh(db_path, source, skylight),
+        week_menu=week_menu,
+        breakfast_specials=breakfast_specials,
+        refresh_factory=lambda db_path: standard_menu_catalog_refresh(db_path, source, skylight, breakfast_specials),
     )

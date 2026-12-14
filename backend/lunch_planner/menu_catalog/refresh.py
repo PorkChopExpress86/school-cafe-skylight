@@ -17,6 +17,7 @@ from lunch_planner.publication.breakfast_publisher import (
     BreakfastPublisher,
 )
 from lunch_planner.publication.skylight_adapter import SkylightConnection
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.models import Meal, SchoolCafeConfig, get_week_dates
 from lunch_planner.school_menu.source import SchoolMenuSource
 
@@ -212,7 +213,7 @@ def _catalog_items(
 
 
 def standard_menu_catalog_refresh(
-    db_path: Path, source: SchoolMenuSource, skylight: SkylightConnection
+    db_path: Path, source: SchoolMenuSource, skylight: SkylightConnection, breakfast_specials: BreakfastSpecials
 ) -> MenuCatalogRefresh:
     """Create the Menu Catalog Refresh with its Breakfast Publication attached: the one place it is attached."""
-    return MenuCatalogRefresh(db_path, source, BreakfastPublisher(db_path, skylight))
+    return MenuCatalogRefresh(db_path, source, BreakfastPublisher(db_path, skylight, breakfast_specials))

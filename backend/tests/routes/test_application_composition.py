@@ -7,11 +7,14 @@ from pathlib import Path
 from threading import Event
 
 import pytest
+from conftest import InMemorySchoolMenuSource
 from fastapi.testclient import TestClient
 from in_memory_skylight import InMemorySkylightConnection
 
 from lunch_planner.application import create_app
 from lunch_planner.persistence.connection import get_db
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
+from lunch_planner.school_menu.week_menu import WeekMenu
 
 
 class _Refresh:
@@ -29,9 +32,12 @@ def test_application_starts_refresh_and_serves_health_before_spa_fallback(tmp_pa
     (static_dir / "assets").mkdir(parents=True)
     (static_dir / "index.html").write_text("Lunch Planner", encoding="utf-8")
     refresh = _Refresh()
+    week_menu = WeekMenu(InMemorySchoolMenuSource())
     app = create_app(
         lambda: database_path,
         skylight=InMemorySkylightConnection(),
+        week_menu=week_menu,
+        breakfast_specials=BreakfastSpecials(week_menu),
         report_failure=lambda _message: None,
         refresh_factory=lambda _database_path: refresh,
         static_dir=static_dir,

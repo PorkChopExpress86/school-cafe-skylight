@@ -54,15 +54,8 @@ def test_month_readback_uses_an_addressable_month_and_safely_falls_back(client, 
     assert invalid["month"] == "2026-08"
 
 
-def test_month_readback_qualifies_dates_from_the_local_menu_catalog_only(
-    app_module, client, kid_ids, monkeypatch
-):
+def test_month_readback_qualifies_dates_from_the_local_menu_catalog_only(app_module, client, kid_ids, monkeypatch):
     monkeypatch.setattr(planner_readback, "_school_today", lambda: date(2026, 8, 12))
-    monkeypatch.setattr(
-        planner_readback,
-        "read_week_menu",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("month readback must not fetch a weekly menu")),
-    )
     client.post("/api/select", json={"kid_id": kid_ids["Parker"], "menu_date": "2026-08-13", "selection": ENTREES[0]})
     with get_db(app_module.DB_PATH) as conn:
         conn.execute(
@@ -84,6 +77,7 @@ def test_month_readback_qualifies_dates_from_the_local_menu_catalog_only(
     assert data["availability"]["2026-08-15"] == "non_school"
     assert data["selections"]["2026-08-13"][str(kid_ids["Parker"])]["selection"] == "Cheese Pizza"
     assert data["menu_catalog_freshness"] == "2026-08-10T03:00:00"
+    assert app_module.school_menu.fetches == []
 
 
 def test_month_readback_includes_breakfast_specials_from_local_catalog(app_module, client, monkeypatch):

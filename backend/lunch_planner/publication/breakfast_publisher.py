@@ -11,7 +11,7 @@ from typing import Any, Literal, Protocol
 
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
 from lunch_planner.publication.skylight_adapter import SkylightAdapter, SkylightConnection
-from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Unknown, read_breakfast_specials
+from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, BreakfastSpecials, NoBreakfast, Unknown
 from lunch_planner.school_menu.models import Meal
 
 logger = logging.getLogger(__name__)
@@ -105,9 +105,10 @@ class BreakfastPublication(Protocol):
 class BreakfastPublisher:
     """Publish school breakfast specials directly to the Skylight Breakfast meal category."""
 
-    def __init__(self, db_path: Path, skylight: SkylightConnection) -> None:
+    def __init__(self, db_path: Path, skylight: SkylightConnection, breakfast_specials: BreakfastSpecials) -> None:
         self._db_path = db_path
         self._skylight = skylight
+        self._breakfast_specials = breakfast_specials
 
     def publish(
         self,
@@ -170,7 +171,7 @@ class BreakfastPublisher:
                 for d in dates
             ]
 
-        specials = read_breakfast_specials(dates, self._db_path, live_fallback=True)
+        specials = self._breakfast_specials.read(dates, self._db_path, live_fallback=True)
 
         return [self._publish_single_date(d, adapter, breakfast_id, specials[d], recipes) for d in dates]
 
