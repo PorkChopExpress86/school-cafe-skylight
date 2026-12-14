@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Event
 
 from in_memory_skylight import InMemorySkylightAdapter, StoredSitting
+from school_time import CLOCK
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
@@ -40,7 +41,7 @@ def _publisher(
     adapter_factory: Callable[[], InMemorySkylightAdapter],
     breakfast: RecordingBreakfastPublication | None = None,
 ) -> MealPlanPublisher:
-    return MealPlanPublisher(db_path, adapter_factory, breakfast or RecordingBreakfastPublication())
+    return MealPlanPublisher(db_path, adapter_factory, breakfast or RecordingBreakfastPublication(), CLOCK)
 
 
 class BlockingSkylightAdapter(InMemorySkylightAdapter):
@@ -418,7 +419,7 @@ def _choose(db_path: Path, **selections: str) -> None:
     with get_db(db_path) as conn:
         kid_ids = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM kids")}
     for kid_name, selection in selections.items():
-        SelectionChange(db_path).apply(kid_ids[kid_name.capitalize()], OWNERSHIP_DATE.isoformat(), selection)
+        SelectionChange(db_path, CLOCK).apply(kid_ids[kid_name.capitalize()], OWNERSHIP_DATE.isoformat(), selection)
 
 
 def _publish_ownership_date(db_path: Path, skylight: InMemorySkylightAdapter):

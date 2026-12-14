@@ -20,6 +20,7 @@ from lunch_planner.publication.models import (
     SkylightRecipe,
 )
 from lunch_planner.publication.skylight_adapter import SkylightAdapter
+from lunch_planner.school_clock import SchoolClock
 from lunch_planner.school_menu.models import Meal
 
 _publication_lock = Lock()
@@ -34,10 +35,12 @@ class MealPlanPublisher:
         db_path: Path,
         adapter_factory: Callable[[], SkylightAdapter],
         breakfast_publication: BreakfastPublication,
+        clock: SchoolClock,
     ) -> None:
         self._db_path = db_path
         self._adapter_factory = adapter_factory
         self._breakfast_publication = breakfast_publication
+        self._clock = clock
 
     def publish(self, dates: Sequence[date]) -> PublicationResult:
         requested_dates = list(dict.fromkeys(dates))
@@ -285,7 +288,7 @@ class MealPlanPublisher:
 
         try:
             persisted_kid_ids = publication_persistence.record_publication_state(
-                self._db_path, menu_date, kid_outcomes, snapshots
+                self._db_path, menu_date, kid_outcomes, snapshots, self._clock.now()
             )
         except Exception as exc:  # noqa: BLE001
             return DatePublicationOutcome(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from conftest import ENTREES, MENU_DATE
+from school_time import NOW
 
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.planner.persistence import log_history
@@ -39,7 +40,7 @@ class TestHistoryStorage:
         with app_module.get_db() as conn:
             for i in range(20):
                 log_history(
-                    conn, "Parker", MENU_DATE, f"Item {i}", "Selected", retention_limit=5
+                    conn, "Parker", MENU_DATE, f"Item {i}", "Selected", NOW, retention_limit=5
                 )
             conn.commit()
             count = conn.execute("SELECT COUNT(*) AS c FROM selection_history").fetchone()["c"]

@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from school_time import NOW
 
 from lunch_planner.menu_catalog.casing import pin_display_overrides_for_all_items
 from lunch_planner.menu_catalog.persistence import fetch_all_overrides
@@ -51,7 +52,7 @@ class TestBulkRecasing:
         _store_item(db_path, "Cheese Pizza")
         casing = FakeCasing()
 
-        pin_display_overrides_for_all_items(db_path, casing=casing)
+        pin_display_overrides_for_all_items(NOW, db_path, casing=casing)
 
         assert sorted(casing.asked) == ["Cheese Pizza", "Hot Dog"]
 
@@ -59,7 +60,7 @@ class TestBulkRecasing:
         _store_item(db_path, "Chikn, Rice & Beans")
         casing = FakeCasing({"Chikn, Rice & Beans": "Chik'n Rice & Beans"})
 
-        result = pin_display_overrides_for_all_items(db_path, casing=casing)
+        result = pin_display_overrides_for_all_items(NOW, db_path, casing=casing)
 
         assert result["updated"] == 1
         assert fetch_all_overrides(db_path)["Chikn, Rice & Beans"] == "Chik'n Rice & Beans"
@@ -68,7 +69,7 @@ class TestBulkRecasing:
         _store_item(db_path, "Hot Dog")
         casing = FakeCasing({"Hot Dog": "Hot Dog"})
 
-        result = pin_display_overrides_for_all_items(db_path, casing=casing)
+        result = pin_display_overrides_for_all_items(NOW, db_path, casing=casing)
 
         assert result["updated"] == 0
         assert fetch_all_overrides(db_path) == {}
@@ -77,7 +78,7 @@ class TestBulkRecasing:
         _store_item(db_path, "Hot Dog")
         _store_item(db_path, "Cheese Pizza")
 
-        result = pin_display_overrides_for_all_items(db_path, casing=FakeCasing())
+        result = pin_display_overrides_for_all_items(NOW, db_path, casing=FakeCasing())
 
         assert result["count"] == 2
         assert result["ok"] is True

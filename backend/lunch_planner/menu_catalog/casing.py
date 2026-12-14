@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -68,7 +69,7 @@ class AgyCasingAdapter:
 
 
 def pin_display_overrides_for_all_items(
-    db_path: Path | None = None, casing: CasingAdapter | None = None
+    at: datetime, db_path: Path | None = None, casing: CasingAdapter | None = None
 ) -> dict:
     """Put every unique menu item to the casing adapter and pin the answers.
 
@@ -85,7 +86,7 @@ def pin_display_overrides_for_all_items(
         orig = item["description"]
         cased = adapter.suggest(orig)
         if cased and cased != orig:
-            set_menu_override(orig, cased, db_path)
+            set_menu_override(orig, cased, at, db_path)
             updated += 1
 
     return {

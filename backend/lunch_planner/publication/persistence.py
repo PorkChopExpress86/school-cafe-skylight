@@ -78,11 +78,12 @@ def record_publication_state(
     menu_date: str,
     outcomes: Sequence[KidPublicationOutcome],
     snapshots: Sequence[FrozenSelection],
+    at: datetime,
 ) -> set[int]:
-    """Persist outcomes only when their frozen Selections are still current."""
+    """Persist outcomes, stamped ``at``, only when their frozen Selections are still current."""
     snapshots_by_kid = {snapshot.kid_id: snapshot for snapshot in snapshots}
     persisted_kid_ids: set[int] = set()
-    now = datetime.now().isoformat(timespec="seconds")
+    now = at.isoformat(timespec="seconds")
     with get_db(db_path) as conn:
         for outcome in outcomes:
             snapshot = snapshots_by_kid[outcome.kid_id]
@@ -106,6 +107,6 @@ def record_publication_state(
             if updated.rowcount:
                 persisted_kid_ids.add(outcome.kid_id)
             if outcome.status == "published" and updated.rowcount:
-                log_history(conn, outcome.kid_name, menu_date, outcome.selection, "Sent to Skylight")
+                log_history(conn, outcome.kid_name, menu_date, outcome.selection, "Sent to Skylight", at)
         conn.commit()
     return persisted_kid_ids

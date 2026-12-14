@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from conftest import InMemorySchoolMenuSource
+from school_time import NOW
 
 from lunch_planner.menu_catalog.persistence import clear_menu_override, set_menu_override
 from lunch_planner.persistence.schema import init_db
@@ -65,7 +66,7 @@ def test_display_overrides_update_a_cached_week_without_refetching(tmp_path) -> 
     week_menu = WeekMenu(source)
 
     first = week_menu.read(REFERENCE, db_path)
-    set_menu_override("CHEESE PIZZA", "Pizza Friday", db_path)
+    set_menu_override("CHEESE PIZZA", "Pizza Friday", NOW, db_path)
     overridden = week_menu.read(REFERENCE, db_path)
     clear_menu_override("CHEESE PIZZA", db_path)
     cleared = week_menu.read(REFERENCE, db_path)
@@ -82,7 +83,7 @@ def test_display_overrides_update_a_cached_week_without_refetching(tmp_path) -> 
 def test_breakfast_read_returns_the_raw_breakfast_menu(tmp_path) -> None:
     db_path = tmp_path / "week-menu.db"
     init_db(db_path)
-    set_menu_override("FRENCH TOAST STICKS", "Pancakes", db_path)
+    set_menu_override("FRENCH TOAST STICKS", "Pancakes", NOW, db_path)
 
     result = WeekMenu(_source()).read_breakfast(REFERENCE)
 

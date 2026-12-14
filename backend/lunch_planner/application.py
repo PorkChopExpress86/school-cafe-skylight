@@ -95,7 +95,9 @@ def create_app(
             database_path, skylight=skylight, breakfast_specials=breakfast_specials, school_clock=school_clock
         )
     )
-    app.include_router(create_menu_catalog_router(database_path, refresh_factory=refresh_factory))
+    app.include_router(
+        create_menu_catalog_router(database_path, refresh_factory=refresh_factory, school_clock=school_clock)
+    )
 
     @app.get("/api/health")
     def health() -> dict:

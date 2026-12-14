@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date as date_cls
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -13,6 +12,7 @@ from pydantic import BaseModel
 
 from lunch_planner.planner.readback import MonthPlannerReadback, WeekPlannerReadback
 from lunch_planner.planner.selection_change import SelectionChange, UnknownKidError
+from lunch_planner.school_clock import parse_school_date
 
 if TYPE_CHECKING:
     from lunch_planner.publication.skylight_adapter import SkylightConnection
@@ -58,7 +58,7 @@ def create_router(
         _parse_menu_date(request.menu_date)
         selection = _sanitize_selection(request.selection)
         try:
-            result = SelectionChange(database_path()).apply(request.kid_id, request.menu_date, selection)
+            result = SelectionChange(database_path(), school_clock).apply(request.kid_id, request.menu_date, selection)
         except UnknownKidError:
             raise HTTPException(status_code=404, detail=f"Unknown kid_id {request.kid_id}.")
         return {
@@ -77,7 +77,7 @@ def create_router(
 def _parse_week_reference(value: str | None, school_clock: SchoolClock) -> date_cls:
     if value:
         try:
-            return datetime.strptime(value, "%Y-%m-%d").date()
+            return parse_school_date(value)
         except ValueError:
             pass
     return school_clock.today()
@@ -85,7 +85,7 @@ def _parse_week_reference(value: str | None, school_clock: SchoolClock) -> date_
 
 def _parse_menu_date(value: str) -> date_cls:
     try:
-        return datetime.strptime(value, "%Y-%m-%d").date()
+        return parse_school_date(value)
     except ValueError:
         raise HTTPException(status_code=400, detail=f"Invalid menu_date {value!r}; expected YYYY-MM-DD.")
 

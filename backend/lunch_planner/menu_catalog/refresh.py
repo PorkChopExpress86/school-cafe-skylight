@@ -101,7 +101,7 @@ class MenuCatalogRefresh:
             fetched_weeks = [
                 (week_start, _catalog_items(self._source, config, week_start)) for week_start in week_starts
             ]
-            total_stored = db.store_menu_items(fetched_weeks, self._db_path)
+            total_stored = db.store_menu_items(fetched_weeks, attempted_at, self._db_path)
         except Exception as exc:  # noqa: BLE001
             error = f"{type(exc).__name__}: {exc}"
             return self._log_attempt(

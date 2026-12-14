@@ -67,7 +67,7 @@ def test_refresh_collects_all_weeks_before_one_store_and_one_log(monkeypatch, tm
     events: list[str] = []
     source = _source()
 
-    def store(weeks, db_path):
+    def store(weeks, _fetched_at, db_path):
         events.append("store")
         assert db_path == tmp_path / "catalog.db"
         assert len(weeks) == menu_catalog_refresh.REFRESH_WEEKS

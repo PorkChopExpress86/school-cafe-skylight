@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from school_time import NOW
+
 from lunch_planner.menu_catalog.persistence import log_sync_attempt, set_menu_override
 from lunch_planner.menu_catalog.readback import MenuCatalogReadback
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefreshResult
@@ -23,7 +25,7 @@ def test_menu_catalog_readback_resolves_orders_and_summarizes(tmp_path):
             [("2026-08-11", "CHEESE PIZZA"), ("2026-08-12", "HOT DOG")],
         )
         conn.commit()
-    set_menu_override("CHEESE PIZZA", "Pizza Friday", db_path)
+    set_menu_override("CHEESE PIZZA", "Pizza Friday", NOW, db_path)
     log_sync_attempt(
         db_path,
         MenuCatalogRefreshResult(
