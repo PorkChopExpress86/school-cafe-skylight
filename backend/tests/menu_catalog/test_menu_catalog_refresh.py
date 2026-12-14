@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from conftest import InMemorySchoolMenuSource
-from in_memory_skylight import TEST_CREDENTIALS, InMemorySkylightConnection
+from in_memory_skylight import TEST_CREDENTIALS, InMemorySkylightAdapter, InMemorySkylightConnection
 
 from lunch_planner.menu_catalog import refresh as menu_catalog_refresh
 from lunch_planner.menu_catalog.persistence import fetch_recent_sync_attempts, log_sync_attempt
@@ -19,7 +19,7 @@ from lunch_planner.persistence.schema import init_db
 from lunch_planner.publication import breakfast_publisher, skylight_adapter
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
-from lunch_planner.publication.skylight_adapter import PyskylightAdapter, PyskylightConnection
+from lunch_planner.publication.skylight_adapter import PyskylightConnection
 from lunch_planner.school_menu.breakfast import read_breakfast_specials
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig
 from tools import menu_refresh as menu_sync
@@ -376,9 +376,8 @@ def test_failed_refresh_does_not_publish_breakfast(tmp_path) -> None:
     assert breakfast.published == []
 
 
-def _standard_refresh(monkeypatch, db_path, *, configured: bool, client=None):
+def _standard_refresh(monkeypatch, db_path, *, configured: bool, adapter=None):
     """The standard factory over an offline School Menu Source and Skylight Connection."""
-    adapter = PyskylightAdapter(client, "frame-1") if client is not None else None
     credentials = TEST_CREDENTIALS if configured else replace(TEST_CREDENTIALS, password="")
     skylight = InMemorySkylightConnection(adapter, credentials=credentials)
     # The fake source serves only Mondays; keep the other weekdays from reaching the live Breakfast Menu.
@@ -391,21 +390,18 @@ def _standard_refresh(monkeypatch, db_path, *, configured: bool, client=None):
 
 
 def test_standard_refresh_attaches_breakfast_publication(monkeypatch, tmp_path) -> None:
-    from conftest import FakeObj, FakeSkylightClient
-
     db_path = tmp_path / "catalog.db"
     init_db(db_path)
-    client = FakeSkylightClient()
-    client.categories.append(FakeObj(id="cat-breakfast", label="Breakfast"))
+    skylight = InMemorySkylightAdapter()
 
-    result = _standard_refresh(monkeypatch, db_path, configured=True, client=client).refresh(REFERENCE)
+    result = _standard_refresh(monkeypatch, db_path, configured=True, adapter=skylight).refresh(REFERENCE)
 
     assert result.status == "refreshed"
     assert result.breakfast == BreakfastPublicationSummary(published=4, skipped=16)
-    breakfast_sittings = [s for s in client.sittings if s.meal_category_id == "cat-breakfast"]
-    assert len(breakfast_sittings) == 4
-    assert all(s.notes == SCHOOL_BREAKFAST_MARKER for s in breakfast_sittings)
-    assert client.summaries() == ["French Toast Sticks"] * 4
+    assert len(skylight.sittings) == 4
+    assert all(s.category_id == "cat-breakfast" for s in skylight.sittings)
+    assert all(s.notes == SCHOOL_BREAKFAST_MARKER for s in skylight.sittings)
+    assert skylight.summaries() == ["French Toast Sticks"] * 4
 
 
 def test_standard_refresh_without_skylight_credentials_skips_every_date(monkeypatch, tmp_path) -> None:

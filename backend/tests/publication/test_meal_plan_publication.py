@@ -8,14 +8,16 @@ from datetime import date
 from pathlib import Path
 from threading import Event
 
-from in_memory_skylight import InMemorySkylightAdapter
+from in_memory_skylight import InMemorySkylightAdapter, StoredSitting
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
 from lunch_planner.planner.models import MAKE_AT_HOME
+from lunch_planner.planner.selection_change import SelectionChange
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome
 from lunch_planner.publication.models import SkylightSitting
 from lunch_planner.publication.publisher import MealPlanPublisher
+from lunch_planner.school_menu.models import Meal
 
 
 class RecordingBreakfastPublication:
@@ -406,6 +408,104 @@ def test_kid_creation_failure_produces_a_partial_date_outcome(tmp_path):
         ("Kylee", "failed", "recipe_creation"),
     ]
     assert skylight.summaries() == ["P- Cheese Pizza"]
+
+
+OWNERSHIP_DATE = date(2026, 8, 24)
+
+
+def _choose(db_path: Path, **selections: str) -> None:
+    """Apply a Selection Change for each named Kid on the ownership test date."""
+    with get_db(db_path) as conn:
+        kid_ids = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM kids")}
+    for kid_name, selection in selections.items():
+        SelectionChange(db_path).apply(kid_ids[kid_name.capitalize()], OWNERSHIP_DATE.isoformat(), selection)
+
+
+def _publish_ownership_date(db_path: Path, skylight: InMemorySkylightAdapter):
+    return _publisher(db_path, lambda: skylight).publish([OWNERSHIP_DATE]).date_outcomes[0]
+
+
+def test_a_prefixed_sitting_in_another_meal_category_is_not_owned(tmp_path):
+    db_path = tmp_path / "publication.db"
+    init_db(db_path)
+    skylight = InMemorySkylightAdapter()
+    skylight.seed("P- Family Dinner Idea", OWNERSHIP_DATE.isoformat(), meal=Meal.BREAKFAST)
+    _choose(db_path, parker="Cheese Pizza")
+
+    outcome = _publish_ownership_date(db_path, skylight)
+
+    assert outcome.deleted == 0
+    assert skylight.summaries() == ["P- Cheese Pizza", "P- Family Dinner Idea"]
+
+
+def test_republishing_replaces_every_kid_sitting_even_when_one_selection_changed(tmp_path):
+    db_path = tmp_path / "publication.db"
+    init_db(db_path)
+    skylight = InMemorySkylightAdapter()
+    _choose(db_path, parker="Cheese Pizza", kylee="Hot Dog")
+    _publish_ownership_date(db_path, skylight)
+    first_sitting_ids = {sitting.id for sitting in skylight.sittings}
+
+    _choose(db_path, parker="Hot Dog")
+    outcome = _publish_ownership_date(db_path, skylight)
+
+    assert outcome.deleted == 2
+    assert first_sitting_ids.isdisjoint(sitting.id for sitting in skylight.sittings)
+    assert skylight.summaries() == ["K- Hot Dog", "P- Hot Dog"]
+
+
+def test_make_at_home_removes_only_that_kids_sitting(tmp_path):
+    db_path = tmp_path / "publication.db"
+    init_db(db_path)
+    skylight = InMemorySkylightAdapter()
+    _choose(db_path, parker="Cheese Pizza", kylee="Hot Dog")
+    _publish_ownership_date(db_path, skylight)
+
+    _choose(db_path, parker=MAKE_AT_HOME)
+    _publish_ownership_date(db_path, skylight)
+
+    assert skylight.summaries() == ["K- Hot Dog"]
+
+
+def test_a_sitting_naming_a_kid_without_the_exact_prefix_is_not_owned(tmp_path):
+    db_path = tmp_path / "publication.db"
+    init_db(db_path)
+    skylight = InMemorySkylightAdapter()
+    skylight.seed("Parker Homemade Pasta", OWNERSHIP_DATE.isoformat())
+    _choose(db_path, parker=MAKE_AT_HOME, kylee=MAKE_AT_HOME)
+
+    outcome = _publish_ownership_date(db_path, skylight)
+
+    assert outcome.deleted == 0
+    assert skylight.summaries() == ["Parker Homemade Pasta"]
+
+
+def test_a_sitting_without_a_known_recipe_is_not_owned(tmp_path):
+    db_path = tmp_path / "publication.db"
+    init_db(db_path)
+    skylight = InMemorySkylightAdapter()
+    free_form = StoredSitting("free-form-1", OWNERSHIP_DATE.isoformat(), "cat-lunch", recipe_id="")
+    skylight.sittings.append(free_form)
+    _choose(db_path, parker=MAKE_AT_HOME, kylee=MAKE_AT_HOME)
+
+    outcome = _publish_ownership_date(db_path, skylight)
+
+    assert outcome.deleted == 0
+    assert skylight.sittings == [free_form]
+
+
+def test_every_duplicate_owned_sitting_is_removed_before_creating(tmp_path):
+    db_path = tmp_path / "publication.db"
+    init_db(db_path)
+    skylight = InMemorySkylightAdapter()
+    for summary in ("P- Cheese Pizza", "P- Cheese Pizza", "K- Hot Dog"):
+        skylight.seed(summary, OWNERSHIP_DATE.isoformat())
+    _choose(db_path, parker="Cheese Pizza", kylee="Hot Dog")
+
+    outcome = _publish_ownership_date(db_path, skylight)
+
+    assert outcome.deleted == 3
+    assert skylight.summaries() == ["K- Hot Dog", "P- Cheese Pizza"]
 
 
 def _seed_parker_pizza(db_path: Path) -> None:

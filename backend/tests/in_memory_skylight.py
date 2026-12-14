@@ -2,7 +2,7 @@
 
 The adapter stands in for the production adapter at the publication seam, so publication
 tests assert Skylight state without going through pyskylight translation. Tests
-of the production adapter itself use the fake pyskylight client in conftest.
+of the production adapter itself use the fake pyskylight client in test_skylight_adapter.
 """
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ class InMemorySkylightAdapter:
         return sitting
 
     def summary_of(self, sitting: StoredSitting) -> str:
-        return next(recipe.summary for recipe in self.recipes if recipe.id == sitting.recipe_id)
+        return next((recipe.summary for recipe in self.recipes if recipe.id == sitting.recipe_id), "<no recipe>")
 
     def summaries(self) -> list[str]:
         """Recipe titles of every sitting on the calendar, sorted."""
