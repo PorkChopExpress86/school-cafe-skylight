@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from conftest import InMemorySchoolMenuSource
 from fastapi.testclient import TestClient
+from in_memory_skylight import InMemorySkylightConnection
 
 from lunch_planner.application import create_app
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh
@@ -79,8 +80,7 @@ def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summar
     database_path = tmp_path / "app.db"
     app = create_app(
         lambda: database_path,
-        publication_frame_id=lambda: "frame-1",
-        publication_login=object,
+        skylight=InMemorySkylightConnection(),
         report_failure=lambda _message: None,
         refresh_factory=lambda db_path: MenuCatalogRefresh(db_path, source, Breakfast()),
         static_dir=tmp_path / "static",

@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from in_memory_skylight import InMemorySkylightAdapter, StoredSitting
+from in_memory_skylight import InMemorySkylightAdapter, InMemorySkylightConnection, StoredSitting
 
 from lunch_planner.publication import breakfast_publisher
 from lunch_planner.publication.breakfast_publisher import (
@@ -41,7 +41,7 @@ def _publish(
         return dict.fromkeys(dates, result)
 
     monkeypatch.setattr(breakfast_publisher, "read_breakfast_specials", read_breakfast_specials)
-    publisher = BreakfastPublisher(db_path, lambda: skylight)
+    publisher = BreakfastPublisher(db_path, InMemorySkylightConnection(skylight))
     [outcome] = publisher.publish([date.fromisoformat(MENU_DATE)])
     return outcome
 

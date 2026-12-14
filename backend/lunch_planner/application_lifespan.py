@@ -9,14 +9,14 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, default_menu_catalog_refresh
+from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh
 from lunch_planner.persistence.schema import init_db
 
 
 def create_lifespan(
     database_path: Callable[[], Path],
     *,
-    refresh_factory: Callable[[Path], MenuCatalogRefresh] = default_menu_catalog_refresh,
+    refresh_factory: Callable[[Path], MenuCatalogRefresh],
     report_failure: Callable[[str], None],
 ):
     """Build the application lifespan that initializes SQLite and polls refreshes."""

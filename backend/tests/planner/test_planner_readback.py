@@ -53,14 +53,13 @@ def test_week_planner_readback_owns_the_complete_week_response(monkeypatch, tmp_
         "read_week_menu",
         lambda _ref, _path: WeekMenuRead(week, None),
     )
-    monkeypatch.setattr(planner_readback, "_published_skylight_config", lambda: {"frame_id": "frame-1"})
     monkeypatch.setattr(
         planner_readback,
         "read_breakfast_specials",
         lambda dates, _path, *, live_fallback: dict.fromkeys(dates, NoBreakfast()),
     )
 
-    readback = WeekPlannerReadback.read(db_path, ref)
+    readback = WeekPlannerReadback.read(db_path, ref, {"frame_id": "frame-1"})
 
     assert readback.as_payload() == {
         "week": [{"date": "2026-08-10", "weekday": "Monday", "entrees": ["Cheese Pizza"], "breakfast": None}],
@@ -99,14 +98,13 @@ def test_week_planner_readback_reports_the_lunch_school_menu_configuration(monke
     init_db(db_path)
     config = SchoolCafeConfig("school-1")
     monkeypatch.setattr(planner_readback, "read_week_menu", lambda _ref, _path: WeekMenuRead([], config))
-    monkeypatch.setattr(planner_readback, "_published_skylight_config", lambda: None)
     monkeypatch.setattr(
         planner_readback,
         "read_breakfast_specials",
         lambda dates, _path, *, live_fallback: dict.fromkeys(dates, NoBreakfast()),
     )
 
-    payload = jsonable_encoder(WeekPlannerReadback.read(db_path, date(2026, 8, 12)).as_payload())
+    payload = jsonable_encoder(WeekPlannerReadback.read(db_path, date(2026, 8, 12), None).as_payload())
 
     assert payload["school_cfg"] == {
         "school_id": "school-1",
@@ -127,7 +125,6 @@ def test_week_planner_readback_maps_each_breakfast_special_result(monkeypatch, t
         DayMenu(date(2026, 8, 12), [MenuItem("Chicken Nuggets", "LUNCH ENTREE")]),
     ]
     monkeypatch.setattr(planner_readback, "read_week_menu", lambda _ref, _path: WeekMenuRead(lunch_week, None))
-    monkeypatch.setattr(planner_readback, "_published_skylight_config", lambda: None)
     reads = []
 
     def read_breakfast_specials(dates, _path, *, live_fallback):
@@ -140,7 +137,7 @@ def test_week_planner_readback_maps_each_breakfast_special_result(monkeypatch, t
 
     monkeypatch.setattr(planner_readback, "read_breakfast_specials", read_breakfast_specials)
 
-    week_payload = WeekPlannerReadback.read(db_path, ref).as_payload()["week"]
+    week_payload = WeekPlannerReadback.read(db_path, ref, None).as_payload()["week"]
 
     assert [(day["date"], day["breakfast"]) for day in week_payload] == [
         ("2026-08-10", "French Toast Sticks"),

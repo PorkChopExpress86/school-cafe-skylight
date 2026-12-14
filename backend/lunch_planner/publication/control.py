@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
-from typing import Any
 
 from lunch_planner.planner.readback import PlannerReadback
 from lunch_planner.publication.breakfast_publisher import (
@@ -15,7 +14,7 @@ from lunch_planner.publication.breakfast_publisher import (
 )
 from lunch_planner.publication.models import PublicationControlResult, project_publication
 from lunch_planner.publication.publisher import MealPlanPublisher
-from lunch_planner.publication.skylight_adapter import PyskylightAdapter
+from lunch_planner.publication.skylight_adapter import SkylightConnection
 
 
 class PublicationControl:
@@ -24,13 +23,11 @@ class PublicationControl:
     def __init__(
         self,
         db_path: Path,
-        frame_id: Callable[[], str],
-        login: Callable[[], Any],
+        skylight: SkylightConnection,
         breakfast_publication: BreakfastPublication,
     ) -> None:
         self._db_path = db_path
-        self._frame_id = frame_id
-        self._login = login
+        self._skylight = skylight
         self._breakfast_publication = breakfast_publication
 
     def publish(self, dates: Iterable[date]) -> PublicationControlResult:
@@ -38,8 +35,7 @@ class PublicationControl:
         date_values = [value.isoformat() for value in requested_dates]
         readback = PlannerReadback.read(self._db_path, date_values)
         try:
-            frame_id = self._frame_id()
-            if not frame_id:
+            if not self._skylight.published()["frame_id"]:
                 return PublicationControlResult(
                     date_results=[],
                     day_totals=readback.day_totals,
@@ -50,7 +46,7 @@ class PublicationControl:
                 )
             publisher = MealPlanPublisher(
                 self._db_path,
-                lambda: PyskylightAdapter(self._login(), frame_id),
+                self._skylight.open,
                 self._breakfast_publication,
             )
             publication = publisher.publish(requested_dates)

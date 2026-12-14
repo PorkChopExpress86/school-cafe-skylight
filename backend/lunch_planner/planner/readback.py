@@ -44,13 +44,6 @@ class PlannerReadback:
         return cls(selections, day_totals, day_sent, history)
 
 
-def _published_skylight_config() -> dict | None:
-    """Load the published Skylight configuration only for the week readback."""
-    from lunch_planner.publication.skylight_adapter import published_skylight_config
-
-    return published_skylight_config()
-
-
 @dataclass(frozen=True)
 class WeekPlannerReadback:
     """The complete current weekly planning view for the route caller."""
@@ -67,8 +60,11 @@ class WeekPlannerReadback:
     menu_error: str | None
 
     @classmethod
-    def read(cls, db_path: Path, ref: date) -> WeekPlannerReadback:
-        """Read the displayed Menu and all planner state for one school week."""
+    def read(cls, db_path: Path, ref: date, skylight_cfg: dict | None) -> WeekPlannerReadback:
+        """Read the displayed Menu and all planner state for one school week.
+
+        ``skylight_cfg`` is the Skylight Connection's published configuration, shown with the week.
+        """
         menu = read_week_menu(ref, db_path)
         dates = [menu_date.isoformat() for menu_date in get_week_dates(ref)]
         planner = PlannerReadback.read(db_path, dates)
@@ -93,7 +89,7 @@ class WeekPlannerReadback:
             next_week=(ref + timedelta(days=7)).isoformat(),
             today=date.today().isoformat(),
             school_cfg=_school_menu_config_payload(menu.source_config),
-            skylight_cfg=_published_skylight_config(),
+            skylight_cfg=skylight_cfg,
             menu_error=menu.error,
         )
 

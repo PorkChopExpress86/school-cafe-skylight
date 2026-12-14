@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from conftest import ENTREES, MENU_DATE, FakeObj
+from in_memory_skylight import TEST_CREDENTIALS
 
 from lunch_planner.planner.models import MAKE_AT_HOME
 
@@ -279,7 +282,7 @@ class TestDatabaseFailureIsolation:
 
 class TestConfigGuards:
     def test_missing_frame_id_is_reported_not_raised(self, app_module, client, monkeypatch):
-        monkeypatch.setattr(app_module, "skylight_frame_id", lambda: "")
+        monkeypatch.setattr(app_module.skylight, "credentials", replace(TEST_CREDENTIALS, frame_id=""))
         result = send_day(client).json()
         assert result["ok"] is False
         assert "SKYLIGHT_FRAME_ID" in result["message"]

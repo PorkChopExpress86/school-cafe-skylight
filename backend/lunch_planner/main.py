@@ -8,10 +8,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from lunch_planner.application import create_app
+from lunch_planner.composition import compose_production
 from lunch_planner.persistence.connection import DEFAULT_DB_PATH
 from lunch_planner.persistence.connection import get_db as open_database
 from lunch_planner.persistence.schema import init_db as initialize_database
-from lunch_planner.publication.skylight_adapter import skylight_frame_id, skylight_login
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = DEFAULT_DB_PATH
@@ -30,15 +30,11 @@ def init_db() -> None:
     initialize_database(DB_PATH)
 
 
-def _skylight_login():
-    """Open a production Skylight client through the narrow adapter seam."""
-    return skylight_login()
-
-
+production = compose_production()
 app = create_app(
     lambda: DB_PATH,
-    publication_frame_id=lambda: skylight_frame_id(),
-    publication_login=lambda: _skylight_login(),
+    skylight=production.skylight,
+    refresh_factory=production.refresh_factory,
     report_failure=logger.warning,
     static_dir=BACKEND_DIR / "static",
     # Host names the planner is opened by; set ALLOWED_HOSTS to add the tailnet IP or name.

@@ -14,10 +14,11 @@ from lunch_planner.menu_catalog import persistence as db
 from lunch_planner.publication.breakfast_publisher import (
     BreakfastPublication,
     BreakfastPublicationSummary,
-    default_breakfast_publication,
+    BreakfastPublisher,
 )
+from lunch_planner.publication.skylight_adapter import SkylightConnection
 from lunch_planner.school_menu.models import Meal, SchoolCafeConfig, get_week_dates
-from lunch_planner.school_menu.source import SchoolCafeMenuSource, SchoolMenuSource
+from lunch_planner.school_menu.source import SchoolMenuSource
 
 REFRESH_WEEKS = 4
 _REFRESH_HOUR = 3
@@ -210,6 +211,8 @@ def _catalog_items(
     ]
 
 
-def default_menu_catalog_refresh(db_path: Path) -> MenuCatalogRefresh:
-    """Create the production Menu Catalog Refresh module with its Breakfast Publication attached."""
-    return MenuCatalogRefresh(db_path, SchoolCafeMenuSource(), default_breakfast_publication(db_path))
+def standard_menu_catalog_refresh(
+    db_path: Path, source: SchoolMenuSource, skylight: SkylightConnection
+) -> MenuCatalogRefresh:
+    """Create the Menu Catalog Refresh with its Breakfast Publication attached: the one place it is attached."""
+    return MenuCatalogRefresh(db_path, source, BreakfastPublisher(db_path, skylight))

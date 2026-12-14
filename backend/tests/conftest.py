@@ -1,27 +1,55 @@
 """Shared fixtures for the offline test suite.
 
 Every test here runs without network access and without touching the real
-./app.db: the SchoolCafe menu fetch is stubbed and the Skylight client is
-replaced with an in-memory fake, so the suite is safe to run at any time
+./app.db: the SchoolCafe menu fetch is stubbed, the app is built through
+create_app with an offline Skylight Connection, and a tripwire fails any test
+that reaches the real Skylight login, so the suite is safe to run at any time
 and can't write to anyone's real calendar.
 """
 
 from __future__ import annotations
 
+import sqlite3
 import sys
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from datetime import date as date_cls
 from pathlib import Path
 
 import pytest
+from pyskylight import SkylightClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from lunch_planner import main as fastapi_app  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
+from in_memory_skylight import InMemorySkylightConnection  # noqa: E402
+
+from lunch_planner.application import create_app  # noqa: E402
+from lunch_planner.menu_catalog.refresh import standard_menu_catalog_refresh  # noqa: E402
+from lunch_planner.persistence.connection import get_db  # noqa: E402
+from lunch_planner.persistence.schema import init_db  # noqa: E402
 from lunch_planner.planner import readback as planner_readback  # noqa: E402
-from lunch_planner.publication.skylight_adapter import SkylightCredentials  # noqa: E402
+from lunch_planner.publication.skylight_adapter import PyskylightAdapter  # noqa: E402
 from lunch_planner.school_menu.breakfast import read_breakfast_specials  # noqa: E402
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig, get_week_dates  # noqa: E402
 from lunch_planner.school_menu.week_menu import WeekMenuRead  # noqa: E402
+
+
+class OfflineSuiteReachedSkylight(BaseException):
+    """Raised when a test reaches the real Skylight login.
+
+    A BaseException, so the login's own retry and the publication workflows'
+    ``except Exception`` handlers cannot swallow it and carry on.
+    """
+
+
+@pytest.fixture(autouse=True)
+def _refuse_real_skylight_login(monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise OfflineSuiteReachedSkylight("The offline suite reached Skylight: SkylightClient.login was called.")
+
+    monkeypatch.setattr(SkylightClient, "login", refuse)
+
 
 # A Wednesday, so get_week_dates() yields a full Mon-Fri around it.
 MENU_DATE = "2026-08-12"
@@ -169,10 +197,27 @@ class InMemorySchoolMenuSource:
         return [self._days[(meal, day)] for day in get_week_dates(reference) if (meal, day) in self._days]
 
 
+@dataclass(frozen=True)
+class RouteApplication:
+    """The application built from offline collaborators over a throwaway database."""
+
+    app: FastAPI
+    DB_PATH: Path
+    skylight: InMemorySkylightConnection
+    skylight_client: FakeSkylightClient
+
+    def get_db(self) -> AbstractContextManager[sqlite3.Connection]:
+        return get_db(self.DB_PATH)
+
+
 @pytest.fixture
 def app_module(tmp_path, monkeypatch):
-    """fastapi_app wired to a throwaway DB, a stubbed menu, and no real env."""
-    monkeypatch.setattr(fastapi_app, "DB_PATH", tmp_path / "test.db")
+    """The application built through create_app with a throwaway DB, a stubbed menu, and an offline Skylight.
+
+    Its Skylight Connection opens the production adapter over the pyskylight fake, so route
+    tests can still inspect the fake client; that fake has no Breakfast category.
+    """
+    db_path = tmp_path / "test.db"
     week = [
         DayMenu(date=d, items=[MenuItem(e, "LUNCH ENTREE") for e in ENTREES])
         for d in get_week_dates(date_cls.fromisoformat(MENU_DATE))
@@ -188,18 +233,19 @@ def app_module(tmp_path, monkeypatch):
         "read_breakfast_specials",
         lambda dates, db_path, *, live_fallback=False: read_breakfast_specials(dates, db_path),
     )
-    # Patch the adapter's narrow providers: the published view is derived from
-    # credentials inside skylight_adapter, so a leak would show up here.
-    credentials = SkylightCredentials(
-        email="test@example.com",
-        password="secret",
-        frame_id="frame-1",
-        base_url="",
+    skylight_client = FakeSkylightClient()
+    skylight = InMemorySkylightConnection(PyskylightAdapter(skylight_client, "frame-1"))
+    source = InMemorySchoolMenuSource()
+    app = create_app(
+        lambda: db_path,
+        skylight=skylight,
+        refresh_factory=lambda path: standard_menu_catalog_refresh(path, source, skylight),
+        report_failure=lambda _message: None,
+        static_dir=tmp_path / "no-static",
+        allowed_hosts=["localhost", "127.0.0.1"],
     )
-    monkeypatch.setattr(fastapi_app, "skylight_frame_id", lambda: credentials.frame_id)
-    monkeypatch.setattr(planner_readback, "_published_skylight_config", credentials.published)
-    fastapi_app.init_db()
-    return fastapi_app
+    init_db(db_path)
+    return RouteApplication(app, db_path, skylight, skylight_client)
 
 
 @pytest.fixture
@@ -210,10 +256,8 @@ def client(app_module):
 
 
 @pytest.fixture
-def skylight(app_module, monkeypatch):
-    fake = FakeSkylightClient()
-    monkeypatch.setattr(app_module, "_skylight_login", lambda: fake)
-    return fake
+def skylight(app_module):
+    return app_module.skylight_client
 
 
 @pytest.fixture

@@ -6,13 +6,13 @@ from collections.abc import Callable
 from datetime import date as date_cls
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from lunch_planner.publication.breakfast_publisher import default_breakfast_publication
+from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
+from lunch_planner.publication.skylight_adapter import SkylightConnection
 from lunch_planner.school_menu.models import get_week_dates
 
 
@@ -31,15 +31,14 @@ class SendWeekRequest(BaseModel):
 def create_router(
     database_path: Callable[[], Path],
     *,
-    frame_id: Callable[[], str],
-    login: Callable[[], Any],
+    skylight: SkylightConnection,
 ) -> APIRouter:
-    """Create the Meal-plan Publication router with external provider seams."""
+    """Create the Meal-plan Publication router over the application's Skylight Connection."""
     router = APIRouter(prefix="/api")
 
     def _control() -> PublicationControl:
         db_path = database_path()
-        return PublicationControl(db_path, frame_id, login, default_breakfast_publication(db_path))
+        return PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight))
 
     @router.post("/send-day")
     def publish_day(request: SendDayRequest) -> dict:

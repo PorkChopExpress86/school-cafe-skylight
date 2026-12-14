@@ -6,13 +6,16 @@ from collections.abc import Callable
 from datetime import date as date_cls
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from lunch_planner.planner.readback import MonthPlannerReadback, WeekPlannerReadback
 from lunch_planner.planner.selection_change import SelectionChange, UnknownKidError
+
+if TYPE_CHECKING:
+    from lunch_planner.publication.skylight_adapter import SkylightConnection
 
 MAX_SELECTION_LEN = 200
 
@@ -25,14 +28,14 @@ class SelectRequest(BaseModel):
     selection: str
 
 
-def create_router(database_path: Callable[[], Path]) -> APIRouter:
-    """Create the Planner router with its application-provided SQLite path."""
+def create_router(database_path: Callable[[], Path], *, skylight: SkylightConnection) -> APIRouter:
+    """Create the Planner router with its application-provided SQLite path and Skylight Connection."""
     router = APIRouter(prefix="/api")
 
     @router.get("/week")
     def read_week(date: Annotated[str | None, Query()] = None) -> dict:
         ref = _parse_week_reference(date)
-        return WeekPlannerReadback.read(database_path(), ref).as_payload()
+        return WeekPlannerReadback.read(database_path(), ref, skylight.published()).as_payload()
 
     @router.get("/month")
     def read_month(month: Annotated[str | None, Query()] = None) -> dict:
