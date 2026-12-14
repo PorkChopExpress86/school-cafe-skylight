@@ -29,11 +29,9 @@ from lunch_planner.application import create_app  # noqa: E402
 from lunch_planner.menu_catalog.refresh import standard_menu_catalog_refresh  # noqa: E402
 from lunch_planner.persistence.connection import get_db  # noqa: E402
 from lunch_planner.persistence.schema import init_db  # noqa: E402
-from lunch_planner.planner import readback as planner_readback  # noqa: E402
-from lunch_planner.publication import breakfast_publisher  # noqa: E402
-from lunch_planner.school_menu.breakfast import read_breakfast_specials  # noqa: E402
+from lunch_planner.school_menu.breakfast import BreakfastSpecials  # noqa: E402
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig, get_week_dates  # noqa: E402
-from lunch_planner.school_menu.week_menu import WeekMenuRead  # noqa: E402
+from lunch_planner.school_menu.week_menu import WeekMenu  # noqa: E402
 
 
 class OfflineSuiteReachedSkylight(BaseException):
@@ -109,52 +107,42 @@ class RouteApplication:
     app: FastAPI
     DB_PATH: Path
     skylight: InMemorySkylightConnection
+    school_menu: InMemorySchoolMenuSource
 
     def get_db(self) -> AbstractContextManager[sqlite3.Connection]:
         return get_db(self.DB_PATH)
 
 
 @pytest.fixture
-def app_module(tmp_path, monkeypatch):
-    """The application built through create_app with a throwaway DB, a stubbed menu, and an offline Skylight.
+def app_module(tmp_path):
+    """The application built through create_app over a throwaway DB, an in-memory School Menu Source and Skylight.
 
     Its Skylight Connection opens one shared in-memory Skylight adapter, which the ``skylight``
     fixture returns so route tests can seed and inspect the calendar.
     """
     db_path = tmp_path / "test.db"
-    week = [
-        DayMenu(date=d, items=[MenuItem(e, "LUNCH ENTREE") for e in ENTREES])
-        for d in get_week_dates(date_cls.fromisoformat(MENU_DATE))
-    ]
-    monkeypatch.setattr(
-        planner_readback,
-        "read_week_menu",
-        lambda _ref, _db_path: WeekMenuRead(week, None),
-    )
-    # Keep the Week Planner's Breakfast Special catalog-only so its live fallback never reaches SchoolCafe.
-    monkeypatch.setattr(
-        planner_readback,
-        "read_breakfast_specials",
-        lambda dates, db_path, *, live_fallback=False: read_breakfast_specials(dates, db_path),
-    )
-    # Breakfast Publication alongside a Meal-plan Publication reads catalog-only too, for the same reason.
-    monkeypatch.setattr(
-        breakfast_publisher,
-        "read_breakfast_specials",
-        lambda dates, db_path, *, live_fallback=False: read_breakfast_specials(dates, db_path),
+    source = InMemorySchoolMenuSource().serve(
+        Meal.LUNCH,
+        *(
+            DayMenu(date=d, items=[MenuItem(e, "LUNCH ENTREE") for e in ENTREES])
+            for d in get_week_dates(date_cls.fromisoformat(MENU_DATE))
+        ),
     )
     skylight = InMemorySkylightConnection()
-    source = InMemorySchoolMenuSource()
+    week_menu = WeekMenu(source)
+    breakfast_specials = BreakfastSpecials(week_menu)
     app = create_app(
         lambda: db_path,
         skylight=skylight,
-        refresh_factory=lambda path: standard_menu_catalog_refresh(path, source, skylight),
+        week_menu=week_menu,
+        breakfast_specials=breakfast_specials,
+        refresh_factory=lambda path: standard_menu_catalog_refresh(path, source, skylight, breakfast_specials),
         report_failure=lambda _message: None,
         static_dir=tmp_path / "no-static",
         allowed_hosts=["localhost", "127.0.0.1"],
     )
     init_db(db_path)
-    return RouteApplication(app, db_path, skylight)
+    return RouteApplication(app, db_path, skylight, source)
 
 
 @pytest.fixture

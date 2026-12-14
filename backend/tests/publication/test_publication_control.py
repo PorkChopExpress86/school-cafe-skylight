@@ -6,32 +6,29 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
+from conftest import InMemorySchoolMenuSource
 from in_memory_skylight import TEST_CREDENTIALS, InMemorySkylightAdapter, InMemorySkylightConnection
 
 from lunch_planner.persistence.connection import get_db
 from lunch_planner.persistence.schema import init_db
-from lunch_planner.publication import breakfast_publisher, control
+from lunch_planner.publication import control
 from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
-from lunch_planner.school_menu.breakfast import read_breakfast_specials
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
+from lunch_planner.school_menu.week_menu import WeekMenu
 
 NOT_CONFIGURED = "Skylight is not configured: set SKYLIGHT_EMAIL, SKYLIGHT_PASSWORD and SKYLIGHT_FRAME_ID in .env."
 
 
-@pytest.fixture(autouse=True)
-def _catalog_only_breakfast(monkeypatch):
-    """Keep Breakfast Publication's live fallback from reaching SchoolCafé for dates the catalog lacks."""
-    monkeypatch.setattr(
-        breakfast_publisher,
-        "read_breakfast_specials",
-        lambda dates, db_path, *, live_fallback=False: read_breakfast_specials(dates, db_path),
-    )
+def _breakfast_specials() -> BreakfastSpecials:
+    """The Breakfast Special over an in-memory School Menu Source that serves no breakfast."""
+    return BreakfastSpecials(WeekMenu(InMemorySchoolMenuSource()))
 
 
 def _control(db_path, adapter: InMemorySkylightAdapter) -> PublicationControl:
     """Publication control over a Skylight Connection that opens the given in-memory adapter."""
     skylight = InMemorySkylightConnection(adapter)
-    return PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight))
+    return PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight, _breakfast_specials()))
 
 
 def test_control_returns_normalized_publication_and_refreshed_readback(tmp_path):
@@ -74,9 +71,8 @@ def test_control_reports_missing_frame_without_logging_in(tmp_path):
         )
         conn.commit()
 
-    controlled = PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight)).publish(
-        [date(2026, 8, 24)]
-    )
+    breakfast = BreakfastPublisher(db_path, skylight, _breakfast_specials())
+    controlled = PublicationControl(db_path, skylight, breakfast).publish([date(2026, 8, 24)])
 
     assert controlled.error == NOT_CONFIGURED
     assert controlled.date_results == []
@@ -139,9 +135,7 @@ def test_control_reports_multi_date_make_at_home_and_partial_outcomes(tmp_path):
     assert week_payload["sent"] == 1
     assert week_payload["skipped"] == 2
     assert {result["status"] for result in week_payload["results"]} == {"sent", "skipped", "error"}
-    assert week_payload["errors"] == [
-        "recipe_creation(Kylee): simulated create_recipe failure"
-    ]
+    assert week_payload["errors"] == ["recipe_creation(Kylee): simulated create_recipe failure"]
 
 
 def test_control_preserves_unowned_sittings(tmp_path):
@@ -217,7 +211,6 @@ def test_lunch_publication_crash_reports_breakfast_as_not_published(tmp_path, mo
             "ok": False,
             "message": "Breakfast: 2 failed (not published because lunch publishing failed)",
         }
-
 
 
 @pytest.mark.parametrize("missing", ["email", "password", "frame_id"])

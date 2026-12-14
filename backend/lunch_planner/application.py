@@ -17,6 +17,8 @@ from lunch_planner.menu_catalog.router import create_router as create_menu_catal
 from lunch_planner.planner.router import create_router as create_planner_router
 from lunch_planner.publication.router import create_router as create_publication_router
 from lunch_planner.publication.skylight_adapter import SkylightConnection
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
+from lunch_planner.school_menu.week_menu import WeekMenu
 
 # The Vite dev server's page; its proxy rewrites Host, so these are trusted senders too.
 _DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
@@ -45,6 +47,8 @@ def create_app(
     database_path: Callable[[], Path],
     *,
     skylight: SkylightConnection,
+    week_menu: WeekMenu,
+    breakfast_specials: BreakfastSpecials,
     refresh_factory: Callable[[Path], MenuCatalogRefresh],
     report_failure: Callable[[str], None],
     static_dir: Path,
@@ -75,8 +79,14 @@ def create_app(
     # Added last so it runs first: a DNS-rebound page shares the app's origin, so
     # only the Host name it was reached by tells it apart.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
-    app.include_router(create_planner_router(database_path, skylight=skylight))
-    app.include_router(create_publication_router(database_path, skylight=skylight))
+    app.include_router(
+        create_planner_router(
+            database_path, skylight=skylight, week_menu=week_menu, breakfast_specials=breakfast_specials
+        )
+    )
+    app.include_router(
+        create_publication_router(database_path, skylight=skylight, breakfast_specials=breakfast_specials)
+    )
     app.include_router(create_menu_catalog_router(database_path, refresh_factory=refresh_factory))
 
     @app.get("/api/health")

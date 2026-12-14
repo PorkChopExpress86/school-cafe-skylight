@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
 from lunch_planner.publication.skylight_adapter import SkylightConnection
+from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.models import get_week_dates
 
 
@@ -32,13 +33,14 @@ def create_router(
     database_path: Callable[[], Path],
     *,
     skylight: SkylightConnection,
+    breakfast_specials: BreakfastSpecials,
 ) -> APIRouter:
-    """Create the Meal-plan Publication router over the application's Skylight Connection."""
+    """Create the Meal-plan Publication router over the application's Skylight Connection and Breakfast Special."""
     router = APIRouter(prefix="/api")
 
     def _control() -> PublicationControl:
         db_path = database_path()
-        return PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight))
+        return PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight, breakfast_specials))
 
     @router.post("/send-day")
     def publish_day(request: SendDayRequest) -> dict:
