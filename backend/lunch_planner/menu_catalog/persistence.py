@@ -120,15 +120,22 @@ def fetch_menu_items(db_path: Path | None = None, week_start: str | None = None)
     return [dict(r) for r in rows]
 
 
-def fetch_menu_dates(start_date: str, end_date: str, db_path: Path | None = None) -> set[str]:
-    """Return locally known Menu Catalog dates in one inclusive range."""
+# The one rule for which Meal a stored item belongs to: the Menu Catalog infers it from the SchoolCafé
+# category. A category containing "BREAKFAST" is breakfast, and everything else is lunch.
+_IS_BREAKFAST = "UPPER(category) LIKE '%BREAKFAST%'"
+_IS_LUNCH = f"NOT ({_IS_BREAKFAST})"
+
+
+def fetch_lunch_menu_dates(start_date: str, end_date: str, db_path: Path | None = None) -> set[str]:
+    """Return locally known Menu Catalog dates that have lunch items, in one inclusive range."""
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH
     with get_db(target_path) as conn:
         rows = conn.execute(
-            """
+            f"""
             SELECT DISTINCT menu_date
             FROM menu_items
             WHERE menu_date >= ? AND menu_date <= ?
+              AND {_IS_LUNCH}
             """,
             (start_date, end_date),
         ).fetchall()
@@ -149,7 +156,7 @@ def fetch_breakfast_items_for_dates(
             SELECT menu_date, description
             FROM menu_items
             WHERE menu_date IN ({placeholders})
-              AND UPPER(category) LIKE '%BREAKFAST%'
+              AND {_IS_BREAKFAST}
             ORDER BY menu_date, description
             """,
             dates,

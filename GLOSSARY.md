@@ -50,9 +50,9 @@ a separate status.
 _Avoid_: Calendar badge, lunch icon, daily progress
 
 **School Menu Availability**:
-The planner's known status of whether a date has School Menu choices. Weekends
-are non-school; a weekday without known choices is menu unavailable, not
-necessarily a school holiday.
+The planner's known status of whether a date has School Menu lunch choices.
+Weekends are non-school; a weekday without known lunch choices is menu
+unavailable, not necessarily a school holiday.
 _Avoid_: Holiday status, no-school status
 
 **School Date**:

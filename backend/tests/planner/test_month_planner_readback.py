@@ -137,3 +137,33 @@ def test_a_new_refresh_attempt_is_recorded_with_its_chicago_offset_beside_legacy
     assert client.get("/api/month").json()["menu_catalog_freshness"] == "2026-08-12T12:00:00-05:00"
     attempts = client.get("/api/admin").json()["attempts"]
     assert [attempt["attempted_at"] for attempt in attempts] == ["2026-08-12T12:00:00-05:00", "2026-08-01T03:00:00"]
+
+
+def test_a_weekday_with_only_breakfast_in_the_catalog_is_menu_unavailable(app_module, client):
+    from lunch_planner.menu_catalog.persistence import store_menu_items
+
+    store_menu_items(
+        [
+            (
+                date(2026, 8, 10),
+                [
+                    (date(2026, 8, 11), "FRENCH TOAST STICKS", "BREAKFAST ENTREE"),
+                    (date(2026, 8, 12), "CHEESE PIZZA", "LUNCH ENTREE"),
+                    (date(2026, 8, 13), "WAFFLES", "Breakfast Entree"),
+                    (date(2026, 8, 13), "HOT DOG", "SIDE"),
+                    (date(2026, 8, 12), "TRIX", "BREAKFAST ENTREE"),
+                    (date(2026, 8, 14), "BANANA", "BREAKFAST SIDE"),
+                ],
+            )
+        ],
+        NOW,
+        app_module.DB_PATH,
+    )
+
+    data = client.get("/api/month?month=2026-08").json()
+
+    assert data["availability"]["2026-08-11"] == "menu_unavailable"
+    assert data["availability"]["2026-08-12"] == "available"
+    assert data["availability"]["2026-08-13"] == "available"
+    assert data["availability"]["2026-08-14"] == "menu_unavailable"
+    assert data["breakfast_specials"]["2026-08-11"] == "French Toast Sticks"
