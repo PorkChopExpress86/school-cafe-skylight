@@ -16,6 +16,7 @@ from lunch_planner.planner.selection_change import SelectionChange, UnknownKidEr
 
 if TYPE_CHECKING:
     from lunch_planner.publication.skylight_adapter import SkylightConnection
+    from lunch_planner.school_clock import SchoolClock
     from lunch_planner.school_menu.breakfast import BreakfastSpecials
     from lunch_planner.school_menu.week_menu import WeekMenu
 
@@ -36,20 +37,21 @@ def create_router(
     skylight: SkylightConnection,
     week_menu: WeekMenu,
     breakfast_specials: BreakfastSpecials,
+    school_clock: SchoolClock,
 ) -> APIRouter:
     """Create the Planner router with its application-provided SQLite path, Skylight Connection and menus."""
     router = APIRouter(prefix="/api")
 
     @router.get("/week")
     def read_week(date: Annotated[str | None, Query()] = None) -> dict:
-        ref = _parse_week_reference(date)
+        ref = _parse_week_reference(date, school_clock)
         return WeekPlannerReadback.read(
-            database_path(), ref, skylight.published(), week_menu, breakfast_specials
+            database_path(), ref, skylight.published(), week_menu, breakfast_specials, school_clock
         ).as_payload()
 
     @router.get("/month")
     def read_month(month: Annotated[str | None, Query()] = None) -> dict:
-        return MonthPlannerReadback.read(database_path(), breakfast_specials, month).as_payload()
+        return MonthPlannerReadback.read(database_path(), breakfast_specials, school_clock, month).as_payload()
 
     @router.post("/select")
     def apply_selection(request: SelectRequest) -> dict:
@@ -72,13 +74,13 @@ def create_router(
     return router
 
 
-def _parse_week_reference(value: str | None) -> date_cls:
+def _parse_week_reference(value: str | None, school_clock: SchoolClock) -> date_cls:
     if value:
         try:
             return datetime.strptime(value, "%Y-%m-%d").date()
         except ValueError:
             pass
-    return date_cls.today()
+    return school_clock.today()
 
 
 def _parse_menu_date(value: str) -> date_cls:

@@ -15,6 +15,7 @@ import urllib.request
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date as date_cls
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,7 @@ from lunch_planner.application import create_app  # noqa: E402
 from lunch_planner.menu_catalog.refresh import standard_menu_catalog_refresh  # noqa: E402
 from lunch_planner.persistence.connection import get_db  # noqa: E402
 from lunch_planner.persistence.schema import init_db  # noqa: E402
+from lunch_planner.school_clock import SCHOOL_TIME_ZONE, FixedSchoolClock  # noqa: E402
 from lunch_planner.school_menu.breakfast import BreakfastSpecials  # noqa: E402
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig, get_week_dates  # noqa: E402
 from lunch_planner.school_menu.week_menu import WeekMenu  # noqa: E402
@@ -108,6 +110,7 @@ class RouteApplication:
     DB_PATH: Path
     skylight: InMemorySkylightConnection
     school_menu: InMemorySchoolMenuSource
+    school_clock: FixedSchoolClock
 
     def get_db(self) -> AbstractContextManager[sqlite3.Connection]:
         return get_db(self.DB_PATH)
@@ -129,6 +132,7 @@ def app_module(tmp_path):
         ),
     )
     skylight = InMemorySkylightConnection()
+    school_clock = FixedSchoolClock(datetime(2026, 8, 12, 12, 0, tzinfo=SCHOOL_TIME_ZONE))
     week_menu = WeekMenu(source)
     breakfast_specials = BreakfastSpecials(week_menu)
     app = create_app(
@@ -136,13 +140,16 @@ def app_module(tmp_path):
         skylight=skylight,
         week_menu=week_menu,
         breakfast_specials=breakfast_specials,
-        refresh_factory=lambda path: standard_menu_catalog_refresh(path, source, skylight, breakfast_specials),
+        school_clock=school_clock,
+        refresh_factory=lambda path: standard_menu_catalog_refresh(
+            path, source, skylight, breakfast_specials, school_clock
+        ),
         report_failure=lambda _message: None,
         static_dir=tmp_path / "no-static",
         allowed_hosts=["localhost", "127.0.0.1"],
     )
     init_db(db_path)
-    return RouteApplication(app, db_path, skylight, source)
+    return RouteApplication(app, db_path, skylight, source, school_clock)
 
 
 @pytest.fixture

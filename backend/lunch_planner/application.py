@@ -17,6 +17,7 @@ from lunch_planner.menu_catalog.router import create_router as create_menu_catal
 from lunch_planner.planner.router import create_router as create_planner_router
 from lunch_planner.publication.router import create_router as create_publication_router
 from lunch_planner.publication.skylight_adapter import SkylightConnection
+from lunch_planner.school_clock import SchoolClock
 from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.week_menu import WeekMenu
 
@@ -49,6 +50,7 @@ def create_app(
     skylight: SkylightConnection,
     week_menu: WeekMenu,
     breakfast_specials: BreakfastSpecials,
+    school_clock: SchoolClock,
     refresh_factory: Callable[[Path], MenuCatalogRefresh],
     report_failure: Callable[[str], None],
     static_dir: Path,
@@ -81,11 +83,17 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     app.include_router(
         create_planner_router(
-            database_path, skylight=skylight, week_menu=week_menu, breakfast_specials=breakfast_specials
+            database_path,
+            skylight=skylight,
+            week_menu=week_menu,
+            breakfast_specials=breakfast_specials,
+            school_clock=school_clock,
         )
     )
     app.include_router(
-        create_publication_router(database_path, skylight=skylight, breakfast_specials=breakfast_specials)
+        create_publication_router(
+            database_path, skylight=skylight, breakfast_specials=breakfast_specials, school_clock=school_clock
+        )
     )
     app.include_router(create_menu_catalog_router(database_path, refresh_factory=refresh_factory))
 
