@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from lunch_planner.menu_catalog import persistence
 from lunch_planner.menu_catalog.casing import pin_display_overrides_for_all_items
 from lunch_planner.menu_catalog.readback import MenuCatalogReadback
-from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh, default_menu_catalog_refresh
+from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh
 
 
 class OverrideRequest(BaseModel):
@@ -24,7 +24,7 @@ class OverrideRequest(BaseModel):
 def create_router(
     database_path: Callable[[], Path],
     *,
-    refresh_factory: Callable[[Path], MenuCatalogRefresh] = default_menu_catalog_refresh,
+    refresh_factory: Callable[[Path], MenuCatalogRefresh],
 ) -> APIRouter:
     """Create the Menu Catalog administration router."""
     router = APIRouter(prefix="/api/admin")

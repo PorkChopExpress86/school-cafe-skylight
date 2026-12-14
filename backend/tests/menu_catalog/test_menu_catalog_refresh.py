@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 from conftest import InMemorySchoolMenuSource
+from in_memory_skylight import TEST_CREDENTIALS, InMemorySkylightConnection
 
 from lunch_planner.menu_catalog import refresh as menu_catalog_refresh
 from lunch_planner.menu_catalog.persistence import fetch_recent_sync_attempts, log_sync_attempt
@@ -16,6 +18,7 @@ from lunch_planner.persistence.schema import init_db
 from lunch_planner.publication import breakfast_publisher, skylight_adapter
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome, BreakfastPublicationSummary
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
+from lunch_planner.publication.skylight_adapter import PyskylightAdapter, PyskylightConnection
 from lunch_planner.school_menu.breakfast import read_breakfast_specials
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig
 from tools import menu_refresh as menu_sync
@@ -274,6 +277,13 @@ def test_schedule_does_not_warn_when_every_breakfast_date_publishes(monkeypatch,
     assert fetch_recent_sync_attempts(db_path)[0]["breakfast_summary"] == "Breakfast: 20 updated"
 
 
+class _Composition:
+    """The production composition's refresh factory, replaced for the command-line tests."""
+
+    def __init__(self, refresh) -> None:
+        self.refresh_factory = lambda _db_path: refresh
+
+
 def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsys) -> None:
     outcome = MenuCatalogRefreshResult(datetime(2026, 8, 25, 18), "not_configured", "SCHOOL_ID not set")
 
@@ -281,7 +291,7 @@ def test_command_line_adapter_projects_not_configured_outcome(monkeypatch, capsy
         def refresh(self):
             return outcome
 
-    monkeypatch.setattr(menu_sync, "default_menu_catalog_refresh", lambda _db_path: Refresh())
+    monkeypatch.setattr(menu_sync, "compose_production", lambda: _Composition(Refresh()))
 
     exit_code = menu_sync.main([])
 
@@ -301,7 +311,7 @@ def test_command_line_adapter_prints_the_breakfast_publication_summary(monkeypat
         def refresh(self):
             return outcome
 
-    monkeypatch.setattr(menu_sync, "default_menu_catalog_refresh", lambda _db_path: Refresh())
+    monkeypatch.setattr(menu_sync, "compose_production", lambda: _Composition(Refresh()))
 
     exit_code = menu_sync.main([])
 
@@ -366,22 +376,17 @@ def test_failed_refresh_does_not_publish_breakfast(tmp_path) -> None:
 
 
 def _standard_refresh(monkeypatch, db_path, *, configured: bool, client=None):
-    """The standard factory with the SchoolCafe source and Skylight login replaced by offline fakes."""
-    monkeypatch.setattr(menu_catalog_refresh, "SchoolCafeMenuSource", _source)
-    monkeypatch.setattr(breakfast_publisher, "skylight_configured", lambda: configured)
-    monkeypatch.setattr(breakfast_publisher, "skylight_frame_id", lambda: "frame-1")
-    monkeypatch.setattr(
-        breakfast_publisher,
-        "skylight_login",
-        (lambda: client) if client is not None else lambda: (_ for _ in ()).throw(AssertionError("no login")),
-    )
+    """The standard factory over an offline School Menu Source and Skylight Connection."""
+    adapter = PyskylightAdapter(client, "frame-1") if client is not None else None
+    credentials = TEST_CREDENTIALS if configured else replace(TEST_CREDENTIALS, password="")
+    skylight = InMemorySkylightConnection(adapter, credentials=credentials)
     # The fake source serves only Mondays; keep the other weekdays from reaching the live Breakfast Menu.
     monkeypatch.setattr(
         breakfast_publisher,
         "read_breakfast_specials",
         lambda dates, path, *, live_fallback=False: read_breakfast_specials(dates, path),
     )
-    return menu_catalog_refresh.default_menu_catalog_refresh(db_path)
+    return menu_catalog_refresh.standard_menu_catalog_refresh(db_path, _source(), skylight)
 
 
 def test_standard_refresh_attaches_breakfast_publication(monkeypatch, tmp_path) -> None:
@@ -421,12 +426,10 @@ def test_standard_refresh_without_skylight_frame_id_skips_every_date(monkeypatch
     monkeypatch.setenv("SKYLIGHT_EMAIL", "parent@example.com")
     monkeypatch.setenv("SKYLIGHT_PASSWORD", "secret")
     monkeypatch.setenv("SKYLIGHT_FRAME_ID", "")
-    monkeypatch.setattr(menu_catalog_refresh, "SchoolCafeMenuSource", _source)
-    monkeypatch.setattr(
-        breakfast_publisher, "skylight_login", lambda: (_ for _ in ()).throw(AssertionError("no login"))
-    )
 
-    result = menu_catalog_refresh.default_menu_catalog_refresh(db_path).refresh(REFERENCE)
+    result = menu_catalog_refresh.standard_menu_catalog_refresh(db_path, _source(), PyskylightConnection()).refresh(
+        REFERENCE
+    )
 
     assert result.breakfast is not None
     assert result.breakfast.message == "Breakfast: 20 skipped (Skylight not configured)"

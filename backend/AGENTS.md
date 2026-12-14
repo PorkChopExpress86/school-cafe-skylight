@@ -4,8 +4,12 @@
 
 `lunch_planner` is a feature-oriented modular monolith. `application.py`
 composes feature routers, shared middleware, lifecycle, and static SPA serving;
-`main.py` is the production entry point. Keep routes thin and put behavior in
-the owning feature.
+`main.py` is the production entry point. `composition.py` builds the
+production external collaborators (the Skylight Connection, the School Menu
+Source, and the standard Menu Catalog Refresh over them) once, for `main.py`
+and the command-line refresh; `create_app` requires each one and has no
+production defaults (ADR 0007). Keep routes thin and put behavior in the
+owning feature.
 
 | Area | Owns |
 |---|---|
@@ -30,7 +34,9 @@ The backend tests mirror these boundaries under `tests/planner/`,
 - `MenuCatalogRefresh` is the single automated refresh policy. The FastAPI
   lifecycle polls it; do not add a cron or systemd scheduler.
 - Routes expose only published Skylight configuration. Credentials stay inside
-  `publication/skylight_adapter.py`.
+  `publication/skylight_adapter.py`, behind the Skylight Connection.
+- Tests build the app through `create_app` with in-memory collaborators. An
+  autouse tripwire fails any test that reaches the real Skylight login.
 - Register static SPA serving after API routes.
 
 ## Commands

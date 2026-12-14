@@ -3,20 +3,14 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from lunch_planner.publication.models import SCHOOL_BREAKFAST_MARKER
-from lunch_planner.publication.skylight_adapter import (
-    PyskylightAdapter,
-    SkylightAdapter,
-    skylight_configured,
-    skylight_frame_id,
-    skylight_login,
-)
+from lunch_planner.publication.skylight_adapter import SkylightAdapter, SkylightConnection
 from lunch_planner.school_menu.breakfast import BreakfastSpecialResult, NoBreakfast, Unknown, read_breakfast_specials
 from lunch_planner.school_menu.models import Meal
 
@@ -111,13 +105,9 @@ class BreakfastPublication(Protocol):
 class BreakfastPublisher:
     """Publish school breakfast specials directly to the Skylight Breakfast meal category."""
 
-    def __init__(
-        self,
-        db_path: Path,
-        adapter_factory: Callable[[], SkylightAdapter] | None = None,
-    ) -> None:
+    def __init__(self, db_path: Path, skylight: SkylightConnection) -> None:
         self._db_path = db_path
-        self._adapter_factory = adapter_factory
+        self._skylight = skylight
 
     def publish(
         self,
@@ -130,9 +120,9 @@ class BreakfastPublisher:
 
         should_close = False
         if adapter is None:
-            if self._adapter_factory is None:
+            if not self._skylight.configured:
                 return skipped_not_configured(dates)
-            adapter = self._adapter_factory()
+            adapter = self._skylight.open()
             should_close = True
 
         try:
@@ -301,10 +291,3 @@ class BreakfastPublisher:
             special=special,
             sitting_id=current.id,
         )
-
-
-def default_breakfast_publication(db_path: Path) -> BreakfastPublisher:
-    """Create the production Breakfast Publication; without Skylight credentials it skips every date."""
-    if not skylight_configured():
-        return BreakfastPublisher(db_path)
-    return BreakfastPublisher(db_path, lambda: PyskylightAdapter(skylight_login(), skylight_frame_id()))
