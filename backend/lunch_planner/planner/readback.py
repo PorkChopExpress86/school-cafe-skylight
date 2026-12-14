@@ -146,7 +146,7 @@ class MonthPlannerReadback:
         current_date = clock.today()
         reference_month = _month_reference(requested_month, current_date)
         month_dates = _month_dates(reference_month)
-        known_menu_dates = menu_catalog_db.fetch_menu_dates(month_dates[0], month_dates[-1], db_path)
+        known_menu_dates = menu_catalog_db.fetch_lunch_menu_dates(month_dates[0], month_dates[-1], db_path)
         specials = breakfast_specials.read([date.fromisoformat(menu_date) for menu_date in month_dates], db_path)
         special_texts = _special_texts(specials)
         return cls(
