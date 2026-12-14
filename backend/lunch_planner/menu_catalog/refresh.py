@@ -215,5 +215,11 @@ def _catalog_items(
 def standard_menu_catalog_refresh(
     db_path: Path, source: SchoolMenuSource, skylight: SkylightConnection, breakfast_specials: BreakfastSpecials
 ) -> MenuCatalogRefresh:
-    """Create the Menu Catalog Refresh with its Breakfast Publication attached: the one place it is attached."""
-    return MenuCatalogRefresh(db_path, source, BreakfastPublisher(db_path, skylight, breakfast_specials))
+    """Create the Menu Catalog Refresh with its Breakfast Publication attached: the one place it is attached.
+
+    The refresh has just stored everything the School Menu Source returned, so its Breakfast Publication reads
+    the Menu Catalog only: a weekday with no stored breakfast has none, and the source is not read a second time.
+    """
+    return MenuCatalogRefresh(
+        db_path, source, BreakfastPublisher(db_path, skylight, breakfast_specials, live_fallback=False)
+    )

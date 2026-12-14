@@ -28,7 +28,8 @@ def _breakfast_specials() -> BreakfastSpecials:
 def _control(db_path, adapter: InMemorySkylightAdapter) -> PublicationControl:
     """Publication control over a Skylight Connection that opens the given in-memory adapter."""
     skylight = InMemorySkylightConnection(adapter)
-    return PublicationControl(db_path, skylight, BreakfastPublisher(db_path, skylight, _breakfast_specials()))
+    breakfast = BreakfastPublisher(db_path, skylight, _breakfast_specials(), live_fallback=True)
+    return PublicationControl(db_path, skylight, breakfast)
 
 
 def test_control_returns_normalized_publication_and_refreshed_readback(tmp_path):
@@ -71,7 +72,7 @@ def test_control_reports_missing_frame_without_logging_in(tmp_path):
         )
         conn.commit()
 
-    breakfast = BreakfastPublisher(db_path, skylight, _breakfast_specials())
+    breakfast = BreakfastPublisher(db_path, skylight, _breakfast_specials(), live_fallback=True)
     controlled = PublicationControl(db_path, skylight, breakfast).publish([date(2026, 8, 24)])
 
     assert controlled.error == NOT_CONFIGURED
