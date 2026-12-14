@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 
 from conftest import InMemorySchoolMenuSource
 from fastapi.testclient import TestClient
@@ -11,6 +11,7 @@ from in_memory_skylight import InMemorySkylightConnection
 from lunch_planner.application import create_app
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefresh
 from lunch_planner.publication.breakfast_publisher import BreakfastDateOutcome
+from lunch_planner.school_clock import SCHOOL_TIME_ZONE, FixedSchoolClock
 from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, get_week_dates
 from lunch_planner.school_menu.week_menu import WeekMenu
@@ -73,9 +74,10 @@ def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summar
                 for index, d in enumerate(dates)
             ]
 
-    # The route refreshes from today; serve every Monday the four refresh weeks can start on.
+    # The route refreshes from the School Date; serve every Monday the four refresh weeks can start on.
+    school_clock = FixedSchoolClock(datetime(2026, 8, 12, 9, 0, tzinfo=SCHOOL_TIME_ZONE))
     source = InMemorySchoolMenuSource()
-    this_monday = get_week_dates(date.today())[0]
+    this_monday = get_week_dates(school_clock.today())[0]
     for monday in (this_monday + timedelta(weeks=offset) for offset in range(5)):
         source.serve(Meal.LUNCH, DayMenu(monday, [MenuItem("CHEESE PIZZA", "LUNCH ENTREE")]))
         source.serve(Meal.BREAKFAST, DayMenu(monday, [MenuItem("FRENCH TOAST STICKS", "BREAKFAST ENTREE")]))
@@ -86,8 +88,9 @@ def test_manual_refresh_route_reports_and_keeps_the_breakfast_publication_summar
         skylight=InMemorySkylightConnection(),
         week_menu=week_menu,
         breakfast_specials=BreakfastSpecials(week_menu),
+        school_clock=school_clock,
         report_failure=lambda _message: None,
-        refresh_factory=lambda db_path: MenuCatalogRefresh(db_path, source, Breakfast()),
+        refresh_factory=lambda db_path: MenuCatalogRefresh(db_path, source, Breakfast(), school_clock),
         static_dir=tmp_path / "static",
         allowed_hosts=["testserver"],
     )

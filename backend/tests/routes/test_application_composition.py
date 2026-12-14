@@ -13,6 +13,7 @@ from in_memory_skylight import InMemorySkylightConnection
 
 from lunch_planner.application import create_app
 from lunch_planner.persistence.connection import get_db
+from lunch_planner.school_clock import SystemSchoolClock
 from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.week_menu import WeekMenu
 
@@ -38,6 +39,7 @@ def test_application_starts_refresh_and_serves_health_before_spa_fallback(tmp_pa
         skylight=InMemorySkylightConnection(),
         week_menu=week_menu,
         breakfast_specials=BreakfastSpecials(week_menu),
+        school_clock=SystemSchoolClock(),
         report_failure=lambda _message: None,
         refresh_factory=lambda _database_path: refresh,
         static_dir=static_dir,

@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from lunch_planner.publication.breakfast_publisher import BreakfastPublisher
 from lunch_planner.publication.control import PublicationControl
 from lunch_planner.publication.skylight_adapter import SkylightConnection
+from lunch_planner.school_clock import SchoolClock
 from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.models import get_week_dates
 
@@ -34,6 +35,7 @@ def create_router(
     *,
     skylight: SkylightConnection,
     breakfast_specials: BreakfastSpecials,
+    school_clock: SchoolClock,
 ) -> APIRouter:
     """Create the Meal-plan Publication router over the application's Skylight Connection and Breakfast Special."""
     router = APIRouter(prefix="/api")
@@ -51,7 +53,7 @@ def create_router(
 
     @router.post("/send-week")
     def publish_week(request: SendWeekRequest) -> dict:
-        reference = _parse_week_reference(request.date)
+        reference = _parse_week_reference(request.date, school_clock)
         control = _control()
         return control.publish(get_week_dates(reference)).as_week_payload()
 
@@ -65,8 +67,8 @@ def _parse_menu_date(value: str) -> date_cls:
         raise HTTPException(status_code=400, detail=f"Invalid menu_date {value!r}; expected YYYY-MM-DD.")
 
 
-def _parse_week_reference(value: str) -> date_cls:
+def _parse_week_reference(value: str, school_clock: SchoolClock) -> date_cls:
     try:
         return datetime.strptime(value, "%Y-%m-%d").date()
     except ValueError:
-        return date_cls.today()
+        return school_clock.today()

@@ -6,8 +6,9 @@
 composes feature routers, shared middleware, lifecycle, and static SPA serving;
 `main.py` is the production entry point. `composition.py` builds the
 production external collaborators once, for `main.py` and the command-line
-refresh: the Skylight Connection, the one School Menu Source with the Week Menu
-and Breakfast Special built over it, and the standard Menu Catalog Refresh.
+refresh: the Skylight Connection, the School Clock, the one School Menu Source
+with the Week Menu and Breakfast Special built over it, and the standard Menu
+Catalog Refresh.
 `create_app` requires each one and has no production defaults (ADR 0007). Keep
 routes thin and put behavior in the owning feature.
 
@@ -39,6 +40,9 @@ The backend tests mirror these boundaries under `tests/planner/`,
   autouse tripwire fails any test that reaches the real Skylight login or the
   SchoolCafé HTTP request. Seed the in-memory School Menu Source by Meal
   instead of patching the Week Menu or Breakfast Special.
+- The refresh, its scheduling, and both Planner Readbacks take "today" and
+  "now" from the School Clock (`school_clock.py`), not `date.today()` or
+  `datetime.now()`; tests pass a `FixedSchoolClock`.
 - Register static SPA serving after API routes.
 
 ## Commands

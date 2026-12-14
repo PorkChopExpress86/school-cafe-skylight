@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from conftest import InMemorySchoolMenuSource
 from fastapi.encoders import jsonable_encoder
@@ -13,6 +13,7 @@ from lunch_planner.persistence.schema import init_db
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.planner.persistence import log_history
 from lunch_planner.planner.readback import PlannerReadback, WeekPlannerReadback
+from lunch_planner.school_clock import SCHOOL_TIME_ZONE, FixedSchoolClock
 from lunch_planner.school_menu.breakfast import BreakfastSpecials
 from lunch_planner.school_menu.models import DayMenu, Meal, MenuItem, SchoolCafeConfig
 from lunch_planner.school_menu.week_menu import WeekMenu
@@ -43,9 +44,12 @@ def test_readback_resolves_display_text_and_keeps_global_history(tmp_path):
     ]
 
 
+CLOCK = FixedSchoolClock(datetime(2026, 8, 12, 9, 0, tzinfo=SCHOOL_TIME_ZONE))
+
+
 def _read_week(db_path, ref, source, skylight_cfg=None) -> WeekPlannerReadback:
     week_menu = WeekMenu(source)
-    return WeekPlannerReadback.read(db_path, ref, skylight_cfg, week_menu, BreakfastSpecials(week_menu))
+    return WeekPlannerReadback.read(db_path, ref, skylight_cfg, week_menu, BreakfastSpecials(week_menu), CLOCK)
 
 
 def test_week_planner_readback_owns_the_complete_week_response(tmp_path):
@@ -83,7 +87,7 @@ def test_week_planner_readback_owns_the_complete_week_response(tmp_path):
         "ref": "2026-08-12",
         "prev_week": "2026-08-05",
         "next_week": "2026-08-19",
-        "today": date.today().isoformat(),
+        "today": "2026-08-12",
         "school_cfg": {
             "school_id": "school-1",
             "serving_line": "TD Lunch Elementary",

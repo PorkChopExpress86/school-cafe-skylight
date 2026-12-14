@@ -36,6 +36,7 @@ app = create_app(
     skylight=production.skylight,
     week_menu=production.week_menu,
     breakfast_specials=production.breakfast_specials,
+    school_clock=production.school_clock,
     refresh_factory=production.refresh_factory,
     report_failure=logger.warning,
     static_dir=BACKEND_DIR / "static",
