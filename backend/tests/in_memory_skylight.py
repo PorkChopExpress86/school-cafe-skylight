@@ -11,7 +11,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from lunch_planner.publication.models import SkylightRecipe, SkylightSitting
-from lunch_planner.publication.skylight_adapter import SkylightAdapter, SkylightCredentials
+from lunch_planner.publication.skylight_adapter import (
+    SKYLIGHT_NOT_CONFIGURED_MESSAGE,
+    SkylightAdapter,
+    SkylightCredentials,
+)
 from lunch_planner.school_menu.models import Meal
 
 
@@ -49,12 +53,14 @@ class InMemorySkylightConnection:
 
     @property
     def configured(self) -> bool:
-        return bool(self.credentials.email and self.credentials.password and self.credentials.frame_id)
+        return self.credentials.complete
 
     def published(self) -> dict[str, str]:
         return self.credentials.published()
 
     def open(self) -> SkylightAdapter:
+        if not self.configured:
+            raise RuntimeError(SKYLIGHT_NOT_CONFIGURED_MESSAGE)
         self.opened += 1
         return self.adapter
 

@@ -21,7 +21,7 @@ Preconditions:
 - Doctor passes, including `Skylight credentials are empty inside the container`.
 - The chosen day has at least one selection.
 
-- **Send day.** Click the day's `Send to Skylight`. A notification shows `SKYLIGHT_FRAME_ID is not set in .env.`, and the day's counter stays `0/<n> sent`.
+- **Send day.** Click the day's `Send to Skylight`. A notification shows `Skylight is not configured: set SKYLIGHT_EMAIL, SKYLIGHT_PASSWORD and SKYLIGHT_FRAME_ID in .env.`, and the day's counter stays `0/<n> sent`.
 - **Send week.** Click `Send Week to Skylight`. The page shows the same refusal, and no selection becomes locked.
 - **API check.** `POST /api/send-day {"menu_date":"<date>"}` returns `"ok": false` with that message. `docker logs scs-verify` shows no outbound Skylight errors.
 - **Proof.** Take a screenshot of the notification. Save the send response JSON to the evidence dir. Run `verify.sh snapshot "$dir" <date>`. In `db.json`, every `selections` row has `sent_at` set to `null`.

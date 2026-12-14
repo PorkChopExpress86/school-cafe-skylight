@@ -14,7 +14,7 @@ from lunch_planner.publication.breakfast_publisher import (
 )
 from lunch_planner.publication.models import PublicationControlResult, project_publication
 from lunch_planner.publication.publisher import MealPlanPublisher
-from lunch_planner.publication.skylight_adapter import SkylightConnection
+from lunch_planner.publication.skylight_adapter import SKYLIGHT_NOT_CONFIGURED_MESSAGE, SkylightConnection
 
 
 class PublicationControl:
@@ -35,14 +35,14 @@ class PublicationControl:
         date_values = [value.isoformat() for value in requested_dates]
         readback = PlannerReadback.read(self._db_path, date_values)
         try:
-            if not self._skylight.published()["frame_id"]:
+            if not self._skylight.configured:
                 return PublicationControlResult(
                     date_results=[],
                     day_totals=readback.day_totals,
                     day_sent=readback.day_sent,
                     history=readback.history,
                     breakfast=BreakfastPublicationSummary.of(skipped_not_configured(requested_dates)),
-                    error="SKYLIGHT_FRAME_ID is not set in .env.",
+                    error=SKYLIGHT_NOT_CONFIGURED_MESSAGE,
                 )
             publisher = MealPlanPublisher(
                 self._db_path,
