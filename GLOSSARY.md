@@ -56,8 +56,14 @@ necessarily a school holiday.
 _Avoid_: Holiday status, no-school status
 
 **School Date**:
-A calendar date interpreted in the school's America/Chicago time zone.
-_Avoid_: Browser date, device date
+A calendar date interpreted in the school's America/Chicago time zone, whatever
+zone the planner itself runs in.
+_Avoid_: Browser date, device date, server date
+
+**School Clock**:
+The planner's one source of the current School Date and of the time it records
+for activity, refreshes, and publications, all reckoned in America/Chicago.
+_Avoid_: Server time, local time, now
 
 **Menu Catalog Freshness**:
 The most recent successful Menu Catalog Refresh time shown with a Month Planner
@@ -90,6 +96,12 @@ _Avoid_: Page state, hook state
 The typed Status and Phase vocabulary produced by Meal-plan Publication and
 projected once into the stable planner response vocabulary.
 _Avoid_: Send result string, response normalization
+
+**Skylight Connection**:
+The family's Skylight account and frame that the planner publishes to. It is
+configured only when the email, password, and frame are all known; otherwise every
+Meal-plan Publication and Breakfast Publication is skipped as not configured.
+_Avoid_: Skylight config, Skylight login, Skylight client
 
 **Owned Skylight Lunch Sitting**:
 A Skylight Lunch entry managed by this planner for a Kid and date. Other family meal-plan entries are not owned by the planner.
