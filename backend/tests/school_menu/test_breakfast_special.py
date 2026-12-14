@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 from conftest import InMemorySchoolMenuSource
+from school_time import NOW
 
 from lunch_planner.menu_catalog.persistence import set_menu_override, store_menu_items
 from lunch_planner.persistence.schema import init_db
@@ -41,8 +42,7 @@ def db_path(tmp_path):
 
 def _store_breakfast(db_path, menu_date: date, *descriptions: str) -> None:
     store_menu_items(
-        [(MONDAY, [(menu_date, description, "BREAKFAST ENTREE") for description in descriptions])],
-        db_path,
+        [(MONDAY, [(menu_date, description, "BREAKFAST ENTREE") for description in descriptions])], NOW, db_path
     )
 
 
@@ -108,22 +108,22 @@ def test_a_weekend_has_no_breakfast_even_when_the_catalog_lists_items(db_path):
 
 def test_a_display_override_on_the_hot_entree_is_applied_once(db_path):
     _store_breakfast(db_path, MONDAY, "FRENCH TOAST STICKS", "TRIX")
-    set_menu_override("FRENCH TOAST STICKS", "Pancakes", db_path)
-    set_menu_override("Pancakes", "Waffles", db_path)
+    set_menu_override("FRENCH TOAST STICKS", "Pancakes", NOW, db_path)
+    set_menu_override("Pancakes", "Waffles", NOW, db_path)
 
     assert _read(db_path, MONDAY) == {MONDAY: Special("Pancakes")}
 
 
 def test_a_display_override_on_a_staple_does_not_make_it_the_special(db_path):
     _store_breakfast(db_path, MONDAY, "COCOA PUFFS", "TRIX")
-    set_menu_override("COCOA PUFFS", "Chocolate Pancakes", db_path)
+    set_menu_override("COCOA PUFFS", "Chocolate Pancakes", NOW, db_path)
 
     assert _read(db_path, MONDAY) == {MONDAY: Special(FALLBACK_BREAKFAST_SPECIAL)}
 
 
 def test_a_display_override_on_the_fallback_special_is_applied(db_path):
     _store_breakfast(db_path, MONDAY, "COCOA PUFFS", "TRIX")
-    set_menu_override(FALLBACK_BREAKFAST_SPECIAL, "Cereal & Yogurt Bar", db_path)
+    set_menu_override(FALLBACK_BREAKFAST_SPECIAL, "Cereal & Yogurt Bar", NOW, db_path)
 
     assert _read(db_path, MONDAY) == {MONDAY: Special("Cereal & Yogurt Bar")}
 
@@ -165,7 +165,7 @@ def test_a_live_read_error_is_unknown(db_path):
 def test_a_display_override_on_a_staple_is_excluded_on_the_catalog_and_live_paths_alike(db_path):
     _store_breakfast(db_path, MONDAY, "COCOA PUFFS", "TRIX")
     source = _source(_breakfast_day(TUESDAY, "COCOA PUFFS", "TRIX"))
-    set_menu_override("COCOA PUFFS", "Chocolate Pancakes", db_path)
+    set_menu_override("COCOA PUFFS", "Chocolate Pancakes", NOW, db_path)
 
     result = BreakfastSpecials(WeekMenu(source)).read([MONDAY, TUESDAY], db_path, live_fallback=True)
 
@@ -174,8 +174,8 @@ def test_a_display_override_on_a_staple_is_excluded_on_the_catalog_and_live_path
 
 def test_a_display_override_on_a_live_hot_entree_is_applied_once(db_path):
     source = _source(_breakfast_day(TUESDAY, "FRENCH TOAST STICKS"))
-    set_menu_override("FRENCH TOAST STICKS", "Pancakes", db_path)
-    set_menu_override("Pancakes", "Waffles", db_path)
+    set_menu_override("FRENCH TOAST STICKS", "Pancakes", NOW, db_path)
+    set_menu_override("Pancakes", "Waffles", NOW, db_path)
 
     result = BreakfastSpecials(WeekMenu(source)).read([TUESDAY], db_path, live_fallback=True)
 

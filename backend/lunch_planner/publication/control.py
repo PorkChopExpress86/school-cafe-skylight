@@ -15,6 +15,7 @@ from lunch_planner.publication.breakfast_publisher import (
 from lunch_planner.publication.models import PublicationControlResult, project_publication
 from lunch_planner.publication.publisher import MealPlanPublisher
 from lunch_planner.publication.skylight_adapter import SKYLIGHT_NOT_CONFIGURED_MESSAGE, SkylightConnection
+from lunch_planner.school_clock import SchoolClock
 
 
 class PublicationControl:
@@ -25,10 +26,12 @@ class PublicationControl:
         db_path: Path,
         skylight: SkylightConnection,
         breakfast_publication: BreakfastPublication,
+        clock: SchoolClock,
     ) -> None:
         self._db_path = db_path
         self._skylight = skylight
         self._breakfast_publication = breakfast_publication
+        self._clock = clock
 
     def publish(self, dates: Iterable[date]) -> PublicationControlResult:
         requested_dates = list(dates)
@@ -48,6 +51,7 @@ class PublicationControl:
                 self._db_path,
                 self._skylight.open,
                 self._breakfast_publication,
+                self._clock,
             )
             publication = publisher.publish(requested_dates)
             readback = PlannerReadback.read(self._db_path, date_values)

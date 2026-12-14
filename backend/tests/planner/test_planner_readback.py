@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 from conftest import InMemorySchoolMenuSource
 from fastapi.encoders import jsonable_encoder
+from school_time import NOW
 
 from lunch_planner.menu_catalog.persistence import set_menu_override, store_menu_items
 from lunch_planner.persistence.connection import get_db
@@ -28,10 +29,10 @@ def test_readback_resolves_display_text_and_keeps_global_history(tmp_path):
             "INSERT INTO selections (kid_id, menu_date, selection) VALUES (?, ?, ?)",
             (parker_id, "2026-08-24", "CHEESE PIZZA"),
         )
-        log_history(conn, "Parker", "2026-08-24", "CHEESE PIZZA", "Selected")
-        log_history(conn, "Kylee", "2026-08-25", "HOT DOG", "Selected")
+        log_history(conn, "Parker", "2026-08-24", "CHEESE PIZZA", "Selected", NOW)
+        log_history(conn, "Kylee", "2026-08-25", "HOT DOG", "Selected", NOW)
         conn.commit()
-    set_menu_override("CHEESE PIZZA", "Pizza Friday", db_path)
+    set_menu_override("CHEESE PIZZA", "Pizza Friday", NOW, db_path)
 
     readback = PlannerReadback.read(db_path, ["2026-08-24"])
 
@@ -150,7 +151,7 @@ def test_week_planner_readback_shows_no_breakfast_when_the_breakfast_menu_cannot
 def test_week_planner_readback_prefers_the_catalog_breakfast_over_the_live_menu(tmp_path):
     db_path = tmp_path / "week-breakfast-catalog.db"
     init_db(db_path)
-    store_menu_items([(date(2026, 8, 10), [(date(2026, 8, 10), "WAFFLES", "BREAKFAST ENTREE")])], db_path)
+    store_menu_items([(date(2026, 8, 10), [(date(2026, 8, 10), "WAFFLES", "BREAKFAST ENTREE")])], NOW, db_path)
     source = InMemorySchoolMenuSource().serve(
         Meal.LUNCH, DayMenu(date(2026, 8, 10), [MenuItem("Cheese Pizza", "LUNCH ENTREE")])
     )

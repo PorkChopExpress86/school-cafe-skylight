@@ -9,6 +9,7 @@ from lunch_planner.menu_catalog.display_read import MenuItemDisplayRead
 from lunch_planner.planner import persistence as db
 from lunch_planner.planner.models import MAKE_AT_HOME
 from lunch_planner.planner.readback import PlannerReadback
+from lunch_planner.school_clock import SchoolClock
 
 
 class UnknownKidError(Exception):
@@ -29,14 +30,15 @@ class SelectionChangeResult:
 class SelectionChange:
     """Replace one Selection, clear publication, record history, and read back state."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, clock: SchoolClock) -> None:
         self._db_path = db_path
+        self._clock = clock
 
     def apply(self, kid_id: int, menu_date: str, selection: str) -> SelectionChangeResult:
         """Apply one validated Selection Change using the current Display Text rule."""
         display = MenuItemDisplayRead.read(self._db_path, passthrough=(MAKE_AT_HOME,))
         display_selection = display.display(selection)
-        if not db.persist_selection_change(self._db_path, kid_id, menu_date, display_selection):
+        if not db.persist_selection_change(self._db_path, kid_id, menu_date, display_selection, self._clock.now()):
             raise UnknownKidError(kid_id)
 
         readback = PlannerReadback.read(self._db_path, [menu_date])

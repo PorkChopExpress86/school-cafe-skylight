@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import date
 
 from conftest import InMemorySchoolMenuSource
+from school_time import NOW
 
 from lunch_planner.menu_catalog.display import (
     MenuItemDisplay,
@@ -57,7 +58,7 @@ class TestDisplayRule:
 def test_display_text_read_loads_current_overrides_and_planner_passthrough(tmp_path):
     db_path = tmp_path / "display-read.db"
     init_db(db_path)
-    set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", db_path)
+    set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", NOW, db_path)
 
     display = MenuItemDisplayRead.read(db_path, passthrough=(MAKE_AT_HOME,))
 
@@ -143,7 +144,7 @@ class TestDisplayConsumersAgree:
     def test_week_menu_matches_persisted_display_text(self, tmp_path):
         db_path = tmp_path / "display.db"
         init_db(db_path)
-        set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", db_path)
+        set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", NOW, db_path)
 
         source = InMemorySchoolMenuSource().serve(Meal.LUNCH, *self._week())
         read = WeekMenu(source).read(date(2026, 8, 12), db_path)
@@ -163,7 +164,7 @@ class TestDisplayConsumersAgree:
                 """
             )
             conn.commit()
-        set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", db_path)
+        set_menu_override("Cheese Pizza", "Cheese Pizza (Veggie)", NOW, db_path)
 
         from_admin = MenuCatalogReadback.read(db_path).items[0]["display_description"]
         from_display_read = MenuItemDisplayRead.read(db_path).display("CHEESE PIZZA")

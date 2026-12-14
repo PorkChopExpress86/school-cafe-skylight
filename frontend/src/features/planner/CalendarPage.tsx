@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
+import { formatStoredTime } from "./storedTime"
 import { type Kid, type SchoolMenuAvailability, type SelectionPublicationState } from "./types"
 import { useMonth } from "./usePlannerApi"
 
@@ -174,7 +175,7 @@ function CalendarDay({ menuDate, availability, kids, kidLabels, selections, pick
 }
 
 function freshnessLabel(value: string): string {
-  return new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+  return formatStoredTime(value, { month: "short", day: "numeric", year: "numeric" })
 }
 
 function CalendarAgendaDay({

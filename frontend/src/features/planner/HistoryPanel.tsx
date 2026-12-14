@@ -1,14 +1,8 @@
+import { formatStoredTime } from "./storedTime"
 import { MAKE_AT_HOME, type HistoryItem } from "./types"
 
 function formatTime(value: string): string {
-  const d = new Date(value)
-  if (isNaN(d.getTime())) return value
-  return d.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  })
+  return formatStoredTime(value, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 }
 
 function selectionLabel(value: string): string {

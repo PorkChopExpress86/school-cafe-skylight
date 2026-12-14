@@ -25,15 +25,16 @@ def log_history(
     menu_date: str,
     selection: str,
     action: str,
+    at: datetime,
     retention_limit: int = HISTORY_RETENTION,
 ) -> None:
-    """Record one activity row in selection_history and prune beyond history limit."""
+    """Record one activity row, stamped ``at``, in selection_history and prune beyond history limit."""
     conn.execute(
         """
         INSERT INTO selection_history (kid_name, menu_date, selection, action, created_at)
         VALUES (?, ?, ?, ?, ?)
         """,
-        (kid_name, menu_date, selection, action, datetime.now().isoformat(timespec="seconds")),
+        (kid_name, menu_date, selection, action, at.isoformat(timespec="seconds")),
     )
     conn.execute(
         """
@@ -97,7 +98,7 @@ def load_planner_state(
         return load_selections(conn, dates), fetch_recent_history(conn)
 
 
-def persist_selection_change(db_path: Path, kid_id: int, menu_date: str, selection: str) -> bool:
+def persist_selection_change(db_path: Path, kid_id: int, menu_date: str, selection: str, at: datetime) -> bool:
     """Persist one Selection Change and its history, returning whether the Kid exists."""
     with get_db(db_path) as conn:
         kid = conn.execute("SELECT name FROM kids WHERE id = ?", (kid_id,)).fetchone()
@@ -114,7 +115,7 @@ def persist_selection_change(db_path: Path, kid_id: int, menu_date: str, selecti
             """,
             (kid_id, menu_date, selection),
         )
-        log_history(conn, kid["name"], menu_date, selection, "Selected")
+        log_history(conn, kid["name"], menu_date, selection, "Selected", at)
         conn.commit()
     return True
 

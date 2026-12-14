@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from school_time import NOW
+
 from lunch_planner.menu_catalog.persistence import (
     fetch_breakfast_items_for_dates,
     store_menu_items,
@@ -26,7 +28,7 @@ def test_fetch_breakfast_items_for_dates_filters_to_breakfast_category(tmp_path)
         (d2, "YOGURT & GRANOLA", "BREAKFAST ENTREE"),
         (d2, "BURGER", "LUNCH ENTREE"),
     ]
-    store_menu_items([(week_start, items)], db_path)
+    store_menu_items([(week_start, items)], NOW, db_path)
 
     result = fetch_breakfast_items_for_dates(["2026-08-17", "2026-08-18", "2026-08-19"], db_path)
 

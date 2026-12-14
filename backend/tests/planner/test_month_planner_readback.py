@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from conftest import ENTREES
+from school_time import NOW
 
 from lunch_planner.menu_catalog.persistence import log_sync_attempt
 from lunch_planner.menu_catalog.refresh import MenuCatalogRefreshResult
@@ -94,9 +95,10 @@ def test_month_readback_includes_breakfast_specials_from_local_catalog(app_modul
                 ],
             )
         ],
+        NOW,
         app_module.DB_PATH,
     )
-    set_menu_override("BREAKFAST TACO", "Warm Breakfast Taco", app_module.DB_PATH)
+    set_menu_override("BREAKFAST TACO", "Warm Breakfast Taco", NOW, app_module.DB_PATH)
 
     data = client.get("/api/month?month=2026-08").json()
 

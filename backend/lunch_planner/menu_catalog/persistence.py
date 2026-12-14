@@ -22,10 +22,8 @@ def fetch_all_overrides(db_path: Path | None = None) -> dict[str, str]:
     return {r["original_description"]: r["replacement_description"] for r in rows}
 
 
-def set_menu_override(
-    original: str, replacement: str, db_path: Path | None = None
-) -> None:
-    """Insert or update display override for `original` and its Title Case variant."""
+def set_menu_override(original: str, replacement: str, at: datetime, db_path: Path | None = None) -> None:
+    """Insert or update display override, changed ``at``, for `original` and its Title Case variant."""
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH
     original = original.strip()
     replacement = replacement.strip()
@@ -33,7 +31,7 @@ def set_menu_override(
         clear_menu_override(original, target_path)
         return
     cased = cased_menu_item(original)
-    now = datetime.now().isoformat(timespec="seconds")
+    now = at.isoformat(timespec="seconds")
     with get_db(target_path) as conn:
         init_menu_tables(conn)
         for key in {original, cased}:
@@ -189,11 +187,11 @@ def fetch_distinct_weeks(db_path: Path | None = None) -> list[str]:
 
 
 def store_menu_items(
-    weeks: list[tuple[date, list[tuple[date, str, str]]]], db_path: Path | None = None
+    weeks: list[tuple[date, list[tuple[date, str, str]]]], fetched_at: datetime, db_path: Path | None = None
 ) -> int:
-    """Atomically store fetched menu entries, returning the number of rows written."""
+    """Atomically store menu entries fetched at ``fetched_at``, returning the number of rows written."""
     target_path = db_path if db_path is not None else DEFAULT_DB_PATH
-    fetched_at = datetime.now().isoformat(timespec="seconds")
+    fetched = fetched_at.isoformat(timespec="seconds")
     stored = 0
     with get_db(target_path) as conn:
         init_menu_tables(conn)
@@ -209,7 +207,7 @@ def store_menu_items(
                             week_start = excluded.week_start,
                             fetched_at = excluded.fetched_at
                     """,
-                    (menu_date.isoformat(), description, category, week_start.isoformat(), fetched_at),
+                    (menu_date.isoformat(), description, category, week_start.isoformat(), fetched),
                 )
                 stored += 1
         conn.commit()

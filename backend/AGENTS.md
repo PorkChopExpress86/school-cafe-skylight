@@ -40,9 +40,10 @@ The backend tests mirror these boundaries under `tests/planner/`,
   autouse tripwire fails any test that reaches the real Skylight login or the
   SchoolCafé HTTP request. Seed the in-memory School Menu Source by Meal
   instead of patching the Week Menu or Breakfast Special.
-- The refresh, its scheduling, and both Planner Readbacks take "today" and
-  "now" from the School Clock (`school_clock.py`), not `date.today()` or
-  `datetime.now()`; tests pass a `FixedSchoolClock`.
+- Take "today" and "now" from the School Clock (`school_clock.py`); tests pass
+  a `FixedSchoolClock`. Every stored time is ISO-8601 in America/Chicago with its
+  offset, handed to the persistence function by the owning workflow (ADR 0008).
+  Ruff's `DTZ` rules keep naive `datetime.now()` and `date.today()` out.
 - Register static SPA serving after API routes.
 
 ## Commands

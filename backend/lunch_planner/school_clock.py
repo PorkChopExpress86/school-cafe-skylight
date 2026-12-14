@@ -48,6 +48,11 @@ class FixedSchoolClock:
         return self._instant.date()
 
 
+def parse_school_date(value: str) -> date:
+    """Parse a School Date written YYYY-MM-DD; raises ValueError for anything else."""
+    return datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=SCHOOL_TIME_ZONE).date()
+
+
 def _chicago(instant: datetime) -> datetime:
     if instant.tzinfo is None:
         raise ValueError("A School Clock instant must be timezone-aware.")
