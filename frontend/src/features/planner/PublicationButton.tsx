@@ -14,12 +14,12 @@ export default function PublicationButton({ menuDate, total, sentCount, result, 
   const disabled = total === 0 || sending
 
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex flex-wrap items-center gap-2.5">
       <button
         type="button"
         disabled={disabled}
         onClick={() => onSend(menuDate)}
-        className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all shadow-sm active:scale-95 flex items-center gap-1.5 ${
+        className={`min-h-11 md:min-h-0 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all shadow-sm active:scale-95 flex items-center gap-1.5 ${
           disabled
             ? "bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60"
             : "bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white border border-red-500/40 shadow-red-950/40"

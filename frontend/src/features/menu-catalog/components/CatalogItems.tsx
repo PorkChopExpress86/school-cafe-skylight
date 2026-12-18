@@ -77,14 +77,14 @@ export function CatalogItems({ items, totalItemCount, searchQuery, isSaving, onS
                       type="text"
                       value={currentInput}
                       onChange={(event) => setEdits((previousEdits) => ({ ...previousEdits, [item.description]: event.target.value }))}
-                      className="px-3 py-1.5 text-xs rounded-lg bg-slate-800 border border-slate-700 text-slate-100 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 w-full md:w-56 font-medium"
+                      className="min-h-11 md:min-h-0 px-3 py-1.5 text-base md:text-xs rounded-lg bg-slate-800 border border-slate-700 text-slate-100 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 w-full md:w-56 font-medium"
                       placeholder="Display name"
                     />
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleSave(item.description)}
                         disabled={isSaving}
-                        className="flex-1 md:flex-none px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/30 transition-all active:scale-95 disabled:opacity-50 shadow-sm"
+                        className="flex-1 md:flex-none min-h-11 md:min-h-0 px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/30 transition-all active:scale-95 disabled:opacity-50 shadow-sm"
                       >
                         Save
                       </button>
@@ -92,7 +92,7 @@ export function CatalogItems({ items, totalItemCount, searchQuery, isSaving, onS
                         <button
                           onClick={() => handleClear(item.description)}
                           disabled={isSaving}
-                          className="flex-1 md:flex-none px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all active:scale-95 disabled:opacity-50"
+                          className="flex-1 md:flex-none min-h-11 md:min-h-0 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all active:scale-95 disabled:opacity-50"
                           title="Reset to original description"
                         >
                           Reset
