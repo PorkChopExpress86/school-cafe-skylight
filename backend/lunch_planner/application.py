@@ -114,6 +114,7 @@ def create_app(
             candidate = static_dir / full_path
             if candidate.is_file():
                 return FileResponse(candidate)
-            return FileResponse(static_dir / "index.html")
+            # The SPA shell names the hashed bundle; revalidate it so a redeploy reaches phones immediately.
+            return FileResponse(static_dir / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app

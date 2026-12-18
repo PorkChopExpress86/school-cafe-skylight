@@ -51,7 +51,9 @@ def test_application_starts_refresh_and_serves_health_before_spa_fallback(tmp_pa
         with get_db(database_path) as connection:
             assert connection.execute("SELECT COUNT(*) FROM kids").fetchone()[0] == 2
         assert client.get("/api/health").json() == {"status": "ok"}
-        assert client.get("/planner").text == "Lunch Planner"
+        spa_response = client.get("/planner")
+        assert spa_response.text == "Lunch Planner"
+        assert spa_response.headers["cache-control"] == "no-cache"
 
 
 def test_production_entry_point_publishes_through_the_production_skylight_connection(tmp_path, monkeypatch) -> None:
