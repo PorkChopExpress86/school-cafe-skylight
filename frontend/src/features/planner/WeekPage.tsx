@@ -50,7 +50,7 @@ export default function WeekPage() {
       <div className="h-1.5 w-full bg-gradient-to-r from-blue-700 via-red-600 to-amber-400"></div>
 
       {/* Main Header / Banner */}
-      <header className="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md shadow-md">
+      <header className="bg-slate-900/90 border-b border-slate-800 md:sticky md:top-0 z-30 backdrop-blur-md shadow-md">
         <div className="max-w-5xl mx-auto px-4 py-3 md:py-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -73,7 +73,7 @@ export default function WeekPage() {
             <div className="flex items-center gap-2">
               <Link
                 to={`/calendar?month=${encodeURIComponent(data.ref.slice(0, 7))}`}
-                className="px-2.5 py-1.5 md:px-3 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
+                className="inline-flex items-center min-h-11 md:min-h-0 px-2.5 py-1.5 md:px-3 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
               >
                 Calendar
               </Link>
@@ -88,19 +88,19 @@ export default function WeekPage() {
               <nav aria-label="Week navigation" className="flex items-center gap-1.5">
                 <button
                   onClick={() => setDate(data.prev_week)}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
+                  className="min-h-11 md:min-h-0 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
                 >
                   &larr; Prev
                 </button>
                 <button
                   onClick={() => setDate(undefined)}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-600 border border-blue-500 text-white hover:bg-blue-500 transition-all shadow-sm active:scale-95"
+                  className="min-h-11 md:min-h-0 px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-600 border border-blue-500 text-white hover:bg-blue-500 transition-all shadow-sm active:scale-95"
                 >
                   This week
                 </button>
                 <button
                   onClick={() => setDate(data.next_week)}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
+                  className="min-h-11 md:min-h-0 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 hover:border-slate-600 transition-all shadow-sm active:scale-95"
                 >
                   Next &rarr;
                 </button>
@@ -110,7 +110,7 @@ export default function WeekPage() {
             <button
               onClick={() => interaction.week.onPublication(data.ref)}
               disabled={interaction.week.isPublishing}
-              className="w-full sm:w-auto px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white border border-red-500/40 shadow-sm active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto min-h-11 md:min-h-0 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white border border-red-500/40 shadow-sm active:scale-95 disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {interaction.week.isPublishing ? (
                 <>
@@ -180,21 +180,21 @@ export default function WeekPage() {
 
         <HistoryPanel history={data.history} />
 
-        <footer className="mt-8 pt-6 border-t border-slate-800 text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <footer className="relative mt-8 pt-6 border-t border-slate-800 text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
             <span>School Lunch Planner ⭐️</span>
           </div>
           <div className="flex items-center gap-4">
-            <details className="relative">
-              <summary className="cursor-pointer hover:text-slate-200 transition-colors">Server Config</summary>
-              <pre className="absolute right-0 bottom-6 p-3 bg-slate-900 border border-slate-700 rounded-lg text-[11px] font-mono text-slate-300 shadow-xl whitespace-pre">
+            <details>
+              <summary className="cursor-pointer py-3 md:py-0 hover:text-slate-200 transition-colors">Server Config</summary>
+              <pre className="absolute inset-x-0 bottom-full mb-2 sm:inset-x-auto sm:right-0 sm:max-w-md p-3 bg-slate-900 border border-slate-700 rounded-lg text-[11px] font-mono text-slate-300 shadow-xl whitespace-pre-wrap break-words text-left">
                 {`School: ${data.school_cfg?.school_id ?? "unset"} (${data.school_cfg?.meal_type ?? "?"})\nSkylight: ${data.skylight_cfg?.email ?? "unset"}${data.skylight_cfg?.frame_id ? ` (frame ${data.skylight_cfg.frame_id})` : ""}`}
               </pre>
             </details>
             <Link
               to="/admin"
-              className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium transition-colors"
+              className="inline-flex items-center min-h-11 md:min-h-0 px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium transition-colors"
             >
               Menu sync admin &rarr;
             </Link>

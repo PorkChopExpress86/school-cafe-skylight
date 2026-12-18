@@ -13,13 +13,13 @@ export function CatalogControls({ searchQuery, onSearchQueryChange, isApplyingCa
         value={searchQuery}
         onChange={(event) => onSearchQueryChange(event.target.value)}
         placeholder="Search items..."
-        className="w-full md:w-48 px-3 py-1.5 text-xs rounded-lg bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
+        className="w-full md:w-48 min-h-11 md:min-h-0 px-3 py-1.5 text-base md:text-xs rounded-lg bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
       />
       <button
         type="button"
         onClick={onApplyCasing}
         disabled={isApplyingCasing}
-        className="w-full md:w-auto px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white border border-blue-500/30 transition-all shadow-sm active:scale-95 disabled:opacity-50 whitespace-nowrap flex items-center justify-center gap-1.5"
+        className="w-full md:w-auto min-h-11 md:min-h-0 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white border border-blue-500/30 transition-all shadow-sm active:scale-95 disabled:opacity-50 whitespace-nowrap flex items-center justify-center gap-1.5"
       >
         {isApplyingCasing ? (
           <>

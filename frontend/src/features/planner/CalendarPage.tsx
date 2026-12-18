@@ -313,7 +313,7 @@ export default function CalendarPage() {
             <p className="text-[10px] md:text-xs font-bold uppercase tracking-widest text-red-500">School Lunch Planner</p>
             <h1 className="text-base md:text-xl font-extrabold text-white">Lunch calendar</h1>
           </div>
-          <Link to="/" className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">
+          <Link to="/" className="inline-flex items-center min-h-11 md:min-h-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">
             Week planner
           </Link>
         </div>
@@ -328,7 +328,7 @@ export default function CalendarPage() {
                 <button
                   type="button"
                   onClick={() => setViewMode("grid")}
-                  className={`rounded px-2.5 py-1 font-semibold transition-colors ${
+                  className={`min-h-11 md:min-h-0 rounded px-3 py-1 font-semibold transition-colors ${
                     viewMode === "grid" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200"
                   }`}
                   aria-pressed={viewMode === "grid"}
@@ -338,7 +338,7 @@ export default function CalendarPage() {
                 <button
                   type="button"
                   onClick={() => setViewMode("agenda")}
-                  className={`rounded px-2.5 py-1 font-semibold transition-colors ${
+                  className={`min-h-11 md:min-h-0 rounded px-3 py-1 font-semibold transition-colors ${
                     viewMode === "agenda" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200"
                   }`}
                   aria-pressed={viewMode === "agenda"}
@@ -348,13 +348,13 @@ export default function CalendarPage() {
               </div>
 
               <nav aria-label="Calendar month navigation" className="flex items-center gap-1.5 sm:gap-2">
-                <button onClick={() => handleMonthChange(data.prev_month)} className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700">
+                <button onClick={() => handleMonthChange(data.prev_month)} className="min-h-11 md:min-h-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700">
                   Prev month
                 </button>
-                <button onClick={() => handleMonthChange(data.current_month)} className="rounded-lg border border-blue-500 bg-blue-600 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-white hover:bg-blue-500">
+                <button onClick={() => handleMonthChange(data.current_month)} className="min-h-11 md:min-h-0 rounded-lg border border-blue-500 bg-blue-600 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-white hover:bg-blue-500">
                   Today
                 </button>
-                <button onClick={() => handleMonthChange(data.next_month)} className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700">
+                <button onClick={() => handleMonthChange(data.next_month)} className="min-h-11 md:min-h-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700">
                   Next month
                 </button>
               </nav>
