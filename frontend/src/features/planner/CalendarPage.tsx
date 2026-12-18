@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { formatStoredTime } from "./storedTime"
 import { type Kid, type SchoolMenuAvailability, type SelectionPublicationState } from "./types"
@@ -190,6 +190,10 @@ function CalendarAgendaDay({
   breakfast,
 }: CalendarDayProps) {
   const isAvailable = availability === "available"
+  const cardRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (isToday) cardRef.current?.scrollIntoView({ block: "start" })
+  }, [isToday])
   const dateObj = new Date(`${menuDate}T00:00:00`)
   const formattedDate = dateObj.toLocaleDateString("en-US", {
     weekday: "short",
@@ -199,7 +203,8 @@ function CalendarAgendaDay({
 
   const content = (
     <div
-      className={`rounded-xl border p-3.5 transition-colors ${
+      ref={cardRef}
+      className={`scroll-mt-4 rounded-xl border p-3.5 transition-colors ${
         isToday
           ? "border-amber-400 bg-amber-950/30"
           : isAvailable

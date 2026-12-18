@@ -4,7 +4,7 @@ import type { PropsWithChildren } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import CalendarPage from "./CalendarPage"
 import WeekPage from "./WeekPage"
 
@@ -31,9 +31,17 @@ const MONTH_RESPONSE = {
   breakfast_specials: { "2026-08-12": "French Toast Sticks" },
 }
 
+const scrollIntoView = vi.fn()
+
+beforeEach(() => {
+  scrollIntoView.mockClear()
+  Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView })
+})
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView")
 })
 
 function LocationDisplay() {
@@ -358,6 +366,41 @@ describe("Month Planner Readback calendar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Grid" }))
     expect(await screen.findByTestId("calendar-grid")).toBeTruthy()
     expect(screen.queryByTestId("calendar-agenda")).toBeNull()
+  })
+
+  it("scrolls today into view when the agenda opens on the current month", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(MONTH_RESPONSE), { headers: { "Content-Type": "application/json" } })),
+    )
+
+    renderCalendarPage()
+    await screen.findByText("August 2026")
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }))
+    await screen.findByTestId("calendar-agenda")
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect((scrollIntoView.mock.contexts[0] as HTMLElement).textContent).toContain("Wed, Aug 12")
+  })
+
+  it("leaves the agenda at the top of a month that does not contain today", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const month = new URL(String(input), "http://localhost").searchParams.get("month")
+        const body = month === "2026-09" ? { ...MONTH_RESPONSE, month: "2026-09" } : MONTH_RESPONSE
+        return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } })
+      }),
+    )
+
+    renderCalendarPage("/calendar?month=2026-09")
+    await screen.findByText("September 2026")
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }))
+    await screen.findByTestId("calendar-agenda")
+
+    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   it("displays the featured breakfast special in calendar day cards and agenda items", async () => {
