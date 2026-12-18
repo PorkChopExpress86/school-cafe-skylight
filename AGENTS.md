@@ -15,6 +15,10 @@ Read `backend/AGENTS.md` before changing API, persistence, Skylight publication,
 - `cd frontend; npm test` runs the offline Vitest behavior suite. `npm run lint` runs Oxlint. `npm run build` type-checks, builds the SPA, and copies it to `backend/static/`.
 - `docker compose up --detach --build` builds and starts the production service. Verify it with `docker compose ps` and `/api/health`.
 
+CI (`.github/workflows/ci.yml`) runs Ruff, mypy, pytest, Oxlint, Vitest and the SPA build on every pull request and push to `main`; run the same commands locally before pushing.
+
+To check a change in the real app, use the `/verify` skill (isolated container on port 8015). Do not drive or rebuild the production service on port 8005.
+
 Use `python backend/tests/smoke_test.py` only against a running local service; it is a manual live-data check, not a pytest test.
 
 ## Coding Style & Testing
@@ -22,6 +26,8 @@ Use `python backend/tests/smoke_test.py` only against a running local service; i
 Use four-space Python indentation, `from __future__ import annotations`, and Ruff's 120-character limit. Keep FastAPI routes thin and place I/O behind explicit adapters or workflows. Use `PascalCase` for Python classes and React components, `snake_case` for Python functions/modules, and `camelCase` for TypeScript values and hooks (for example, `useApi.ts`).
 
 Add focused `test_*.py` coverage for behavior changes. The suite uses fixtures and fakes so it remains offline; do not introduce live SchoolCafé or Skylight calls into unit tests.
+
+Stored times carry a Chicago offset (ADR 0008). Format them in the UI with `formatStoredTime` (`frontend/src/features/planner/storedTime.ts`), never `new Date(value).toLocaleString()` directly.
 
 ## Commits, Pull Requests, and Configuration
 

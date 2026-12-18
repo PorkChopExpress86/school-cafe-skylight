@@ -48,18 +48,21 @@ The backend tests mirror these boundaries under `tests/planner/`,
 
 ## Commands
 
-```powershell
+```bash
 cd backend; python -m pytest tests/ -q
 cd backend; ruff check .
 cd backend; mypy lunch_planner tools
-cd frontend; npm.cmd test
-cd frontend; npm.cmd run build
+cd frontend; npm test
+cd frontend; npm run build
 docker compose up --detach --build
 docker compose ps
 ```
 
+Run backend scripts that import `lunch_planner` as modules from `backend/`, for
+example `python -m tools.skylight_inspect`.
+
 Compose stores SQLite at `data/app.db`; stop `app` before copying or restoring
-that database. `python tests/smoke_test.py` is manual live-data verification,
+that database. `python backend/tests/smoke_test.py` is manual live-data verification,
 not an offline test.
 
 See `GLOSSARY.md` for domain terms, `docs/adr/` for accepted decisions, and
